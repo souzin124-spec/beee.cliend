@@ -13,8 +13,9 @@ import org.lwjgl.glfw.GLFW;
 public final class KynexClient implements ClientModInitializer {
     private static KeyBinding openGui;
 
+    // Yarn: create(...)  — không phải register(...)
     private static final KeyBinding.Category CATEGORY =
-            KeyBinding.Category.register(Identifier.of("beee", "main"));
+            KeyBinding.Category.create(Identifier.of("beee", "main"));
 
     @Override
     public void onInitializeClient() {
