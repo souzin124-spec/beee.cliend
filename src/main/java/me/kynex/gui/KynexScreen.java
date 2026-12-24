@@ -1,4 +1,6 @@
-@Override
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;@Override
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x();
         double my = click.y();
@@ -103,4 +105,4 @@
     @Override
     public boolean shouldPause() {
         return false;
-    }
+    } 
