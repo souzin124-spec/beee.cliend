@@ -13,7 +13,6 @@ import org.lwjgl.glfw.GLFW;
 public final class KynexClient implements ClientModInitializer {
     private static KeyBinding openGui;
 
-    // 1.21.11: category không còn là String
     private static final KeyBinding.Category CATEGORY =
             KeyBinding.Category.register(Identifier.of("beee", "main"));
 
