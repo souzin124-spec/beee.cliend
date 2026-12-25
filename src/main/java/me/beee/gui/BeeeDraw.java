@@ -1,13 +1,13 @@
-package me.kynex.gui;
+package me.beee.gui;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
 /** Small drawing toolkit (rounded rectangles, gradients, pixel icons, text) shared by the GUI and the overlay. */
-public final class KynexDraw {
+public final class BeeeDraw {
 
-    private KynexDraw() {
+    private BeeeDraw() {
     }
 
     // ------------------------------------------------------------------ pixel icons (x = lit pixel)

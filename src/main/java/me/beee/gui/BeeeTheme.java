@@ -1,4 +1,4 @@
-package me.kynex.gui;
+package me.beee.gui;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -12,10 +12,10 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Colours and saved state (window, theme, pinned modules) of the new GUI. Saved to mio-fabric/kynex-gui.json */
-public final class KynexTheme {
+/** Colours and saved state (window, theme, pinned modules) of the new GUI. Saved to beee/beee-gui.json */
+public final class BeeeTheme {
 
-    private KynexTheme() {
+    private BeeeTheme() {
     }
 
     public static final String[] ACCENT_NAMES = {"Mio", "Graphite", "Aurora", "Sakura", "Ember", "Mint", "Ocean", "Gold"};
@@ -65,8 +65,8 @@ public final class KynexTheme {
     // ------------------------------------------------------------------ save / load
 
     private static Path file() {
-        Path dir = net.minecraft.client.MinecraftClient.getInstance().runDirectory.toPath().resolve("kynexhub");
-        return dir.resolve("kynex-gui.json");
+        Path dir = net.minecraft.client.MinecraftClient.getInstance().runDirectory.toPath().resolve("beee");
+        return dir.resolve("beee-gui.json");
     }
 
     public static void load() {

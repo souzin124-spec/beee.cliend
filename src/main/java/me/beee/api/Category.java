@@ -1,4 +1,4 @@
-package me.kynex.api;
+package me.beee.api;
 
 public enum Category {
     COMBAT("Combat"),

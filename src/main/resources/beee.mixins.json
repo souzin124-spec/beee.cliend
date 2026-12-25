@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "me.beee.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ElytraEntityModelMixin",
+    "HeldItemRendererMixin",
+    "LivingEntityMixin",
+    "LivingEntityRendererMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

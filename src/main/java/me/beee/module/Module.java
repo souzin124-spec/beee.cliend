@@ -1,10 +1,10 @@
-package me.kynex.module;
+package me.beee.module;
 
 import java.util.ArrayList;
 import java.util.List;
-import me.kynex.api.Category;
-import me.kynex.api.Keybind;
-import me.kynex.api.Setting;
+import me.beee.api.Category;
+import me.beee.api.Keybind;
+import me.beee.api.Setting;
 
 /**
  * Base module. Add your own modules by extending this class and

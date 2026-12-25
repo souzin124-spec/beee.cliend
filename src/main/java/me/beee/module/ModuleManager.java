@@ -1,31 +1,33 @@
-package me.kynex.module;
+package me.beee.module;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import me.kynex.api.Category;
+import me.beee.api.Category;
+import me.beee.hud.HudManager;
 
-/**
- * Central module registry. GUI reads from here.
- * Add modules in {@link #init()} or call {@link #register(Module)} later.
- */
+/** Central module registry. The GUI reads from here. */
 public final class ModuleManager {
     private static final List<Module> MODULES = new ArrayList<>();
+
+    public static final SkyModule SKY = new SkyModule();
+    public static final CustomHandModule HAND = new CustomHandModule();
+    public static final AnimationsModule ANIMATIONS = new AnimationsModule();
 
     private ModuleManager() {
     }
 
     public static void init() {
         MODULES.clear();
-        // --- register modules here
-        register(new ExampleModule());
-        // add more: register(new YourModule());
+        register(SKY);
+        register(HAND);
+        register(ANIMATIONS);
+        register(new HudEditorModule());
+        HudManager.widgets().forEach(w -> register(w.module()));
     }
 
     public static void register(Module module) {
-        if (module != null && !MODULES.contains(module)) {
-            MODULES.add(module);
-        }
+        if (module != null && !MODULES.contains(module)) MODULES.add(module);
     }
 
     public static List<Module> getModules() {
@@ -33,11 +35,7 @@ public final class ModuleManager {
     }
 
     public static List<Module> getByCategory(Category category) {
-        List<Module> out = new ArrayList<>();
-        for (Module m : MODULES) {
-            if (m.getCategory() == category) out.add(m);
-        }
-        return out;
+        return MODULES.stream().filter(m -> m.getCategory() == category).toList();
     }
 
     public static Module getByName(String name) {

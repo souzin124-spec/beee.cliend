@@ -1,8 +1,8 @@
-package me.kynex.api;
+package me.beee.api;
 
 import java.util.function.Consumer;
 
-/** Minimal setting used by the Kynex GUI. */
+/** Minimal setting used by the Beee GUI. */
 public class Setting<T> {
     private final String name;
     private final String description;

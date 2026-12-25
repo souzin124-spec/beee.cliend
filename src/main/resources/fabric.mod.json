@@ -1,19 +1,21 @@
 {
   "schemaVersion": 1,
-  "id": "kynexhub",
-  "version": "1.0.0",
-  "name": "Kynex Hub",
-  "description": "Minimal Kynex GUI hub — empty module list, ready for your modules.",
+  "id": "beee",
+  "version": "${version}",
+  "name": "Beee",
+  "description": "Beee client hub: sky overlay, custom hand, animations and HUD editor.",
   "authors": ["you"],
   "contact": {},
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
-    "client": ["me.kynex.KynexClient"]
+    "client": ["me.beee.BeeeClient"]
   },
+  "mixins": ["beee.mixins.json"],
   "depends": {
+    "fabric-api": "*",
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.11",
     "java": ">=21"
   }
-}
+} 
