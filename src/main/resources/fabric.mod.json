@@ -3,11 +3,7 @@
   "id": "beee",
   "version": "${version}",
   "name": "Beee",
-<<<<<<< HEAD
   "description": "Beee client hub: sky overlay, custom hand, animations and HUD editor.",
-=======
-  "description": "Beee client hub — Kynex GUI, add your own modules.",
->>>>>>> branch 'main' of https://github.com/souzin124-spec/beee.cliend
   "authors": ["you"],
   "contact": {},
   "license": "MIT",

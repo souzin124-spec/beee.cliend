@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ElytraEntityModelMixin",
+    "ElytraFeatureRendererMixin",
     "HeldItemRendererMixin",
     "LivingEntityMixin",
     "LivingEntityRendererMixin"

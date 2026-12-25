@@ -94,6 +94,13 @@ public final class BeeeScreen extends Screen {
     private boolean pressInViewport;
     private boolean scrollDragging;
     private int dragOffX, dragOffY;
+
+    // Touch: a press in the list becomes a tap, a slider drag or a scroll once the finger moves.
+    private enum Touch { NONE, PENDING, SCROLL, SLIDER, BAR }
+    private Touch touch = Touch.NONE;
+    private float touchScroll, velocity;
+    private double lastDragY;
+    private long lastDragNanos;
     private boolean windowDirty;
     private long lastNanos = System.nanoTime();
     private int curMx, curMy;
@@ -170,6 +177,18 @@ public final class BeeeScreen extends Screen {
         return 0;
     }
 
+    private boolean hidden(Nav n) {
+        return n.cat != null && countCategory(n.cat) == 0;
+    }
+
+    private float clampScroll(float v) {
+        return Math.max(0, Math.min(Math.max(0, contentHeight - vpH), v));
+    }
+
+    private void toggleExpanded(Module m) {
+        if (!expanded.remove(m)) expanded.add(m);
+    }
+
     private void toggleModule(Module m) {
         m.toggle();
     }
@@ -213,6 +232,11 @@ public final class BeeeScreen extends Screen {
         c.fill(0, 0, width, height, 0x70000000);
         layoutWindow();
 
+        if (touch == Touch.NONE && Math.abs(velocity) > 5f) { // fling
+            scrollTarget = clampScroll(scrollTarget + velocity * dt);
+            scroll = scrollTarget;
+            velocity *= (float) Math.exp(-4f * dt);
+        }
         scroll += (scrollTarget - scroll) * Math.min(1f, dt * 16f);
         if (Math.abs(scrollTarget - scroll) < 0.3f) scroll = scrollTarget;
 
@@ -264,6 +288,7 @@ public final class BeeeScreen extends Screen {
         if (n.cat != null) category = n.cat;
         scroll = 0;
         scrollTarget = 0;
+        velocity = 0;
         search.setLength(0);
         status = "";
     }
@@ -297,6 +322,7 @@ public final class BeeeScreen extends Screen {
             y += 12;
             boolean clientHeader = false;
             for (Nav n : navs) {
+                if (hidden(n)) continue;
                 if (n.cat == null && !clientHeader) {
                     clientHeader = true;
                     y += 4;
@@ -309,6 +335,7 @@ public final class BeeeScreen extends Screen {
         } else if (layout == 1) {
             int y = wy + 36;
             for (Nav n : navs) {
+                if (hidden(n)) continue;
                 boolean sel = isSelected(n);
                 int col = sel ? cA() : (hover(wx + 4, y, 22, 18) ? cText() : cSub());
                 BeeeDraw.icon(c, n.icon, wx + 8, y + 4, col);
@@ -321,6 +348,7 @@ public final class BeeeScreen extends Screen {
             int x = wx + 8;
             int y = wy - 28;
             for (Nav n : navs) {
+                if (hidden(n)) continue;
                 boolean sel = isSelected(n);
                 int tw = BeeeDraw.w(n.label) + 16;
                 BeeeDraw.round(c, x, y, tw, 22, 6, sel ? cA() : cCard());
@@ -423,7 +451,7 @@ public final class BeeeScreen extends Screen {
 
             int cardH = 28 + (int) (a * settingsHeight(m));
             if (y + cardH > vpY && y < vpY + vpH) {
-                drawModuleCard(c, m, vpX, y, vpW - 6, cardH, a);
+                drawModuleCard(c, m, vpX, y, vpW - 9, cardH, a);
             }
             y += cardH + 4;
             contentHeight += cardH + 4;
@@ -435,13 +463,13 @@ public final class BeeeScreen extends Screen {
         if (contentHeight > vpH) {
             int barH = Math.max(20, vpH * vpH / contentHeight);
             int barY = vpY + (int) ((vpH - barH) * (scroll / Math.max(1, contentHeight - vpH)));
-            BeeeDraw.round(c, vpX + vpW - 3, barY, 3, barH, 1, cBorder());
+            BeeeDraw.round(c, vpX + vpW - 5, barY, 5, barH, 2, cA());
         }
     }
 
     private int settingsHeight(Module m) {
-        int h = 22; // keybind row
-        for (Setting<?> s : m.getRegistry()) h += 18;
+        int h = 26; // keybind row
+        for (Setting<?> s : m.getRegistry()) h += 22;
         return h;
     }
 
@@ -455,21 +483,18 @@ public final class BeeeScreen extends Screen {
         int ty = y + 8;
         BeeeDraw.round(c, tx, ty, 22, 12, 6, on ? cA() : BeeeTheme.off());
         BeeeDraw.circle(c, on ? tx + 16 : tx + 6, ty + 6, 4, 0xFFFFFFFF);
-        zone(tx, ty, 22, 12, (mx, my, b) -> toggleModule(m));
+        zone(x, y, 34, 28, (mx, my, b) -> toggleModule(m));
 
         BeeeDraw.text(c, m.getName(), x + 36, y + 10, on ? cText() : cSub());
 
         boolean pinned = isPinned(m);
         int px = x + w - 36;
         BeeeDraw.icon(c, BeeeDraw.STAR, px, y + 10, pinned ? cA() : cSub());
-        zone(px - 2, y + 6, 14, 14, (mx, my, b) -> togglePin(m));
+        zone(px - 4, y, 18, 28, (mx, my, b) -> togglePin(m));
 
         int ex = x + w - 18;
         BeeeDraw.icon(c, expand > 0.5f ? BeeeDraw.CHEV_D : BeeeDraw.CHEV_R, ex, y + 11, cSub());
-        zone(ex - 4, y + 6, 16, 16, (mx, my, b) -> {
-            if (expanded.contains(m)) expanded.remove(m);
-            else expanded.add(m);
-        });
+        zone(ex - 4, y, 22, 28, (mx, my, b) -> toggleExpanded(m));
 
         if (!m.getKeybind().isEmpty()) {
             String kd = m.getKeybind().getDisplay();
@@ -481,18 +506,13 @@ public final class BeeeScreen extends Screen {
             c.enableScissor(x, y, x + w, y + h);
             for (Setting<?> s : m.getRegistry()) {
                 drawSetting(c, s, x + 10, sy, w - 20);
-                sy += 18;
+                sy += 22;
             }
             drawKeyRow(c, m, x + 10, sy, w - 20);
             c.disableScissor();
         }
 
-        zone(x + 36, y, w - 70, 28, (mx, my, b) -> {
-            if (b == 1) {
-                if (expanded.contains(m)) expanded.remove(m);
-                else expanded.add(m);
-            }
-        });
+        zone(x + 36, y, w - 76, 28, (mx, my, b) -> toggleExpanded(m));
     }
 
     private void drawSetting(DrawContext c, Setting<?> s, int x, int y, int w) {
@@ -507,23 +527,23 @@ public final class BeeeScreen extends Screen {
             int bx = x + w - bw - 34;
             float t = (slider.get() - slider.min()) / (slider.max() - slider.min());
             BeeeDraw.round(c, bx, y + 7, bw, 4, 2, BeeeTheme.off());
-            BeeeDraw.circle(c, bx + (int) (t * bw), y + 9, 4, cA());
+            BeeeDraw.circle(c, bx + (int) (t * bw), y + 9, 6, cA());
             float val = slider.get();
             String text = val == Math.round(val) ? String.valueOf(Math.round(val)) : String.format(Locale.ROOT, "%.1f", val);
             BeeeDraw.textR(c, text, x + w, y + 5, cText());
             Drag set = (mx, my) -> slider.set(slider.min()
                     + Math.max(0f, Math.min(1f, (mx - bx) / (float) bw)) * (slider.max() - slider.min()));
-            zoneDrag(bx - 4, y + 2, bw + 8, 14, (mx, my, btn) -> set.run(mx, my), set);
+            zoneDrag(bx - 8, y - 2, bw + 16, 22, (mx, my, btn) -> set.run(mx, my), set);
         } else if (s instanceof ChoiceSetting choice) {
             button(c, choice.get(), x + w / 3, y + 1, w - w / 3, null);
-            zone(x + w / 3, y + 1, w - w / 3, 16, (mx, my, btn) -> choice.cycle(btn == 1 ? -1 : 1));
+            zone(x + w / 3, y + 1, w - w / 3, 18, (mx, my, btn) -> choice.cycle(btn == 1 ? -1 : 1));
         } else if (v instanceof Boolean b) {
             int bx = x + w - 28;
             BeeeDraw.round(c, bx, y + 3, 22, 12, 6, b ? cA() : BeeeTheme.off());
             BeeeDraw.circle(c, b ? bx + 16 : bx + 6, y + 9, 4, 0xFFFFFFFF);
             @SuppressWarnings("unchecked")
             Setting<Boolean> sb = (Setting<Boolean>) s;
-            zone(bx, y + 3, 22, 12, (mx, my, btn) -> sb.set(!sb.get()));
+            zone(x, y - 2, w, 22, (mx, my, btn) -> sb.set(!sb.get()));
         }
     }
 
@@ -534,9 +554,9 @@ public final class BeeeScreen extends Screen {
     }
 
     private void button(DrawContext c, String label, int x, int y, int w, Runnable action) {
-        BeeeDraw.round(c, x, y, w, 16, 4, hover(x, y, w, 16) ? BeeeTheme.cardHi() : cField());
-        BeeeDraw.textC(c, BeeeDraw.fit(label, w - 6), x + w / 2, y + 4, cText());
-        if (action != null) zone(x, y, w, 16, (mx, my, btn) -> action.run());
+        BeeeDraw.round(c, x, y, w, 18, 4, hover(x, y, w, 18) ? BeeeTheme.cardHi() : cField());
+        BeeeDraw.textC(c, BeeeDraw.fit(label, w - 6), x + w / 2, y + 5, cText());
+        if (action != null) zone(x, y, w, 18, (mx, my, btn) -> action.run());
     }
 
     private void drawStubPage(DrawContext c, String title, String msg) {
@@ -623,6 +643,19 @@ public final class BeeeScreen extends Screen {
         pressInViewport = mx >= vpX && mx < vpX + vpW && my >= vpY && my < vpY + vpH;
         pressed = null;
         dragZone = null;
+        touch = Touch.NONE;
+        velocity = 0;
+        if (pressInViewport && !themeOpen && button == 0 && view == View.CATEGORY) {
+            for (int i = zones.size() - 1; i >= 0 && pressed == null; i--) {
+                if (zones.get(i).has((int) mx, (int) my)) pressed = zones.get(i);
+            }
+            boolean onBar = contentHeight > vpH && mx >= vpX + vpW - 10;
+            touch = onBar ? Touch.BAR : Touch.PENDING;
+            touchScroll = scroll;
+            lastDragY = my;
+            lastDragNanos = System.nanoTime();
+            return true;
+        }
         for (int i = zones.size() - 1; i >= 0; i--) {
             Zone z = zones.get(i);
             if (z.has((int) mx, (int) my)) {
@@ -649,16 +682,45 @@ public final class BeeeScreen extends Screen {
             BeeeTheme.save();
             windowDirty = false;
         }
+        if (touch == Touch.PENDING && pressed != null && pressed.click != null) {
+            pressed.click.run(pressX, pressY, pressBtn);
+        }
+        // No fling if the finger rested before lifting.
+        if (touch != Touch.SCROLL || System.nanoTime() - lastDragNanos > 100_000_000L) velocity = 0;
+        touch = Touch.NONE;
         dragZone = null;
         pressed = null;
-        scrollDragging = false;
         return super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
+        int mx = (int) click.x(), my = (int) click.y();
+        if (touch == Touch.PENDING) {
+            int ax = Math.abs(mx - pressX), ay = Math.abs(my - pressY);
+            if (Math.max(ax, ay) <= 4) return true;
+            touch = pressed != null && pressed.drag != null && ax >= ay ? Touch.SLIDER : Touch.SCROLL;
+        }
+        if (touch == Touch.SLIDER) {
+            pressed.drag.run(mx, my);
+            return true;
+        }
+        if (touch == Touch.SCROLL) {
+            scroll = scrollTarget = clampScroll(touchScroll + pressY - (float) click.y());
+            long now = System.nanoTime();
+            float secs = Math.max(0.008f, (now - lastDragNanos) / 1_000_000_000f);
+            velocity = (float) (lastDragY - click.y()) / secs;
+            lastDragY = click.y();
+            lastDragNanos = now;
+            return true;
+        }
+        if (touch == Touch.BAR) {
+            float t = (float) (click.y() - vpY) / vpH;
+            scroll = scrollTarget = clampScroll(t * contentHeight - vpH / 2f);
+            return true;
+        }
         if (dragZone != null && dragZone.drag != null) {
-            dragZone.drag.run((int) click.x(), (int) click.y());
+            dragZone.drag.run(mx, my);
             return true;
         }
         return super.mouseDragged(click, dx, dy);
@@ -667,7 +729,7 @@ public final class BeeeScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
         if (mx >= vpX && mx < vpX + vpW && my >= vpY && my < vpY + vpH) {
-            scrollTarget = Math.max(0, Math.min(Math.max(0, contentHeight - vpH), scrollTarget - (float) v * 24));
+            scrollTarget = Math.max(0, Math.min(Math.max(0, contentHeight - vpH), scrollTarget - (float) v * 40));
             return true;
         }
         return super.mouseScrolled(mx, my, h, v);

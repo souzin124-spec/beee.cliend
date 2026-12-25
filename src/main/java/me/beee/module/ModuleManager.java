@@ -14,11 +14,16 @@ public final class ModuleManager {
     public static final CustomHandModule HAND = new CustomHandModule();
     public static final AnimationsModule ANIMATIONS = new AnimationsModule();
 
+    public static final WingsModule WINGS = new WingsModule();
+    public static final HaloModule HALO = new HaloModule();
+
     private ModuleManager() {
     }
 
     public static void init() {
         MODULES.clear();
+        register(WINGS);
+        register(HALO);
         register(SKY);
         register(HAND);
         register(ANIMATIONS);

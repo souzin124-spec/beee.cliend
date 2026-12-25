@@ -1,7 +1,11 @@
 package me.beee;
 
 import me.beee.gui.BeeeScreen;
+import me.beee.cosmetic.CosmeticParticles;
+import me.beee.cosmetic.CosmeticsFeature;
 import me.beee.hud.HudManager;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import me.beee.module.ConfigManager;
 import me.beee.module.Module;
 import me.beee.module.ModuleManager;
@@ -31,6 +35,9 @@ public final class BeeeClient implements ClientModInitializer {
         ConfigManager.load();
         HudManager.register();
         SkyRenderer.register();
+        LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
+            if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new CosmeticsFeature(player));
+        });
 
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.beee.open",
@@ -46,6 +53,7 @@ public final class BeeeClient implements ClientModInitializer {
                 }
             }
             pollKeybinds(client);
+            CosmeticParticles.tick(client);
         });
     }
 
