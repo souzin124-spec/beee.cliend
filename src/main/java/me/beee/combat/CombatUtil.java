@@ -2,6 +2,7 @@ package me.beee.combat;
 
 import java.util.Comparator;
 import java.util.function.Predicate;
+import me.beee.social.Friends;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -31,9 +32,18 @@ final class CombatUtil {
     static PlayerEntity nearest(MinecraftClient mc, double range) {
         return mc.world.getPlayers().stream()
                 .filter(p -> p != mc.player && p.isAlive() && !p.isSpectator() && !p.isCreative()
-                        && !mc.player.isTeammate(p) && mc.player.distanceTo(p) <= range)
+                        && !mc.player.isTeammate(p) && !Friends.is(p) && mc.player.distanceTo(p) <= range)
                 .min(Comparator.comparingDouble((PlayerEntity p) -> mc.player.squaredDistanceTo(p)))
                 .orElse(null);
+    }
+
+    /** True if this blast would hurt no friend by more than the limit. */
+    static boolean sparesFriends(MinecraftClient mc, Vec3d at, float power, BlockPos ignore, float limit) {
+        for (PlayerEntity p : mc.world.getPlayers()) {
+            if (p != mc.player && Friends.is(p)
+                    && Explosions.damage(mc, p, at, power, ignore, null) > limit) return false;
+        }
+        return true;
     }
 
     /** Hotbar slot holding a matching stack, or -1. */

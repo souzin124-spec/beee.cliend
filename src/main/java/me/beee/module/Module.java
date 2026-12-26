@@ -73,6 +73,11 @@ public class Module {
         else enable();
     }
 
+    /** False for modules that should not be restored from a config. */
+    public boolean persistent() {
+        return true;
+    }
+
     public void onEnable() {
     }
 

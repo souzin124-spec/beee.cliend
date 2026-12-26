@@ -25,6 +25,51 @@ public final class ConfigManager {
     }
 
     public static void save() {
+        write(dir().resolve("config.json"));
+    }
+
+    public static void load() {
+        read(dir().resolve("config.json"));
+    }
+
+    private static Path profiles() {
+        return dir().resolve("configs");
+    }
+
+    public static java.util.List<String> profileNames() {
+        if (!Files.isDirectory(profiles())) return java.util.List.of();
+        try (var files = Files.list(profiles())) {
+            return files.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".json"))
+                    .map(n -> n.substring(0, n.length() - 5)).sorted().toList();
+        } catch (IOException e) {
+            return java.util.List.of();
+        }
+    }
+
+    /** Keeps names to safe file characters. */
+    private static Path profile(String name) {
+        return profiles().resolve(name.replaceAll("[^A-Za-z0-9 _-]", "_") + ".json");
+    }
+
+    public static boolean saveProfile(String name) {
+        return write(profile(name));
+    }
+
+    public static boolean loadProfile(String name) {
+        boolean ok = read(profile(name));
+        if (ok) save();
+        return ok;
+    }
+
+    public static boolean deleteProfile(String name) {
+        try {
+            return Files.deleteIfExists(profile(name));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static boolean write(Path target) {
         JsonObject modules = new JsonObject();
         for (Module m : ModuleManager.getModules()) {
             JsonObject o = new JsonObject();
@@ -56,18 +101,19 @@ public final class ConfigManager {
         root.add("modules", modules);
         root.add("hud", hud);
         try {
-            Files.createDirectories(dir());
-            Path tmp = dir().resolve("config.json.tmp");
+            Files.createDirectories(target.getParent());
+            Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
             Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(root));
-            Files.move(tmp, dir().resolve("config.json"), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            return true;
         } catch (IOException e) {
             System.err.println("[beee] could not save config: " + e);
+            return false;
         }
     }
 
-    public static void load() {
-        Path file = dir().resolve("config.json");
-        if (!Files.isRegularFile(file)) return;
+    private static boolean read(Path file) {
+        if (!Files.isRegularFile(file)) return false;
         try {
             JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             JsonObject modules = root.getAsJsonObject("modules");
@@ -79,6 +125,7 @@ public final class ConfigManager {
                     if (s != null && s.has(setting.getName())) apply(setting, s, setting.getName());
                 }
                 m.getKeybind().set(o.get("key").getAsInt(), false);
+                if (!m.persistent()) continue; // camera modules never start switched on
                 if (o.get("enabled").getAsBoolean()) m.enable();
                 else m.disable();
             }
@@ -91,8 +138,10 @@ public final class ConfigManager {
                 w.sx = HudWidget.clampScale(o.get("sx").getAsFloat());
                 w.sy = HudWidget.clampScale(o.get("sy").getAsFloat());
             }
+            return true;
         } catch (Exception e) {
             System.err.println("[beee] could not load config: " + e);
+            return false;
         }
     }
 

@@ -4,6 +4,11 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CameraAccessor",
+    "CameraMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "EntityMixin",
+    "KeyboardInputMixin",
+    "MinecraftClientMixin",
     "ElytraEntityModelMixin",
     "ElytraFeatureRendererMixin",
     "GameRendererAccessor",

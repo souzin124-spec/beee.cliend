@@ -6,6 +6,9 @@ import java.util.List;
 import me.beee.api.Category;
 import me.beee.combat.Combat;
 import me.beee.hud.HudManager;
+import me.beee.movement.CameraModule;
+import me.beee.movement.FreecamModule;
+import me.beee.movement.FreelookModule;
 import me.beee.player.BlockEspModule;
 import me.beee.player.EntityEspModule;
 import me.beee.player.FakePlayerModule;
@@ -30,6 +33,14 @@ public final class ModuleManager {
     public static final EntityEspModule HOSTILE_ESP = new EntityEspModule(true);
     public static final BlockEspModule BLOCK_ESP = new BlockEspModule();
 
+    public static final FreecamModule FREECAM = new FreecamModule();
+    public static final FreelookModule FREELOOK = new FreelookModule();
+
+    /** The camera module in control, or null. */
+    public static CameraModule activeCamera() {
+        return FREECAM.isToggled() ? FREECAM : FREELOOK.isToggled() ? FREELOOK : null;
+    }
+
     private ModuleManager() {
     }
 
@@ -40,6 +51,11 @@ public final class ModuleManager {
         register(Combat.ANCHOR);
         register(Combat.OFFHAND);
         register(Combat.MAINHAND);
+        register(Combat.VELOCITY);
+        register(Combat.MACE);
+        register(Combat.SPEAR);
+        register(FREECAM);
+        register(FREELOOK);
         register(NAMETAGS);
         register(PLAYER_ESP);
         register(FAKE_PLAYER);

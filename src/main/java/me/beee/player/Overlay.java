@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import me.beee.gui.BeeeDraw;
 import me.beee.module.ModuleManager;
+import me.beee.social.Friends;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
@@ -54,7 +55,8 @@ public final class Overlay {
             float distance = mc.player.distanceTo(e);
             if (e instanceof PlayerEntity) {
                 if (players.isToggled() && distance <= players.range.get()) {
-                    outline(c, view, e, tickProgress, players.color.argb(), players.tracers.get());
+                    outline(c, view, e, tickProgress, Friends.is(e) ? 0xFF55FF55 : players.color.argb(),
+                            players.tracers.get());
                 }
                 if (tags.isToggled() && tags.players.get() && distance <= tags.range.get()) tagged.add(e);
             } else if (e instanceof ItemEntity) {
@@ -104,7 +106,7 @@ public final class Overlay {
 
         float health = p.getHealth() + p.getAbsorptionAmount();
         String hp = health > 13 ? "\u00a7a" : health > 6 ? "\u00a7e" : "\u00a7c";
-        String text = p.getName().getString() + " " + hp + (int) Math.ceil(health);
+        String text = (Friends.is(p) ? "\u00a7a[F] \u00a7r" : "") + p.getName().getString() + " " + hp + (int) Math.ceil(health);
         PlayerListEntry entry = mc.getNetworkHandler() == null ? null
                 : mc.getNetworkHandler().getPlayerListEntry(p.getUuid());
         if (entry != null) text += " \u00a7b[" + entry.getLatency() + "ms]";

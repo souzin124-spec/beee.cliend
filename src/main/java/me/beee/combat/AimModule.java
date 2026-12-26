@@ -1,6 +1,10 @@
 package me.beee.combat;
 
+import java.util.List;
+import java.util.Set;
 import me.beee.api.Category;
+import me.beee.api.ListSetting;
+import me.beee.module.ModuleManager;
 import me.beee.api.SliderSetting;
 import me.beee.module.Module;
 import net.minecraft.client.MinecraftClient;
@@ -20,14 +24,26 @@ public final class AimModule extends Module {
     public final SliderSetting speed = (SliderSetting) add(new SliderSetting("Speed", "Degrees per second", 240, 30, 900, 10));
     public final SliderSetting fov = (SliderSetting) add(new SliderSetting("FOV", "Only targets inside this angle", 180, 30, 360, 10));
 
+    public final ListSetting held = (ListSetting) add(new ListSetting("Aim while holding",
+            Set.of("swords", "axes", "maces", "spears", "tridents"),
+            () -> List.of("swords", "axes", "maces", "spears", "tridents", "empty hand", "anything"),
+            id -> Character.toUpperCase(id.charAt(0)) + id.substring(1)));
+
     private long last = System.nanoTime();
 
     public AimModule() {
         super("Aim", "Aims at the nearest visible player", Category.COMBAT);
     }
 
-    private static boolean weapon(ItemStack s) {
-        return s.isIn(ItemTags.SWORDS) || s.isIn(ItemTags.AXES) || s.isOf(Items.MACE) || s.isOf(Items.TRIDENT);
+    private boolean allowed(ItemStack s) {
+        Set<String> on = held.get();
+        return on.contains("anything")
+                || on.contains("empty hand") && s.isEmpty()
+                || on.contains("swords") && s.isIn(ItemTags.SWORDS)
+                || on.contains("axes") && s.isIn(ItemTags.AXES)
+                || on.contains("maces") && s.isOf(Items.MACE)
+                || on.contains("spears") && s.isIn(SwapModule.SPEARS)
+                || on.contains("tridents") && s.isOf(Items.TRIDENT);
     }
 
     /** Called once per frame. */
@@ -37,7 +53,8 @@ public final class AimModule extends Module {
         last = now;
         if (!isToggled() || !CombatUtil.ready(mc) || mc.isPaused()) return;
         ClientPlayerEntity player = mc.player;
-        if (!weapon(player.getMainHandStack()) || player.isUsingItem()) return;
+        if (!allowed(player.getMainHandStack()) || player.isUsingItem()
+                || ModuleManager.FREECAM.isToggled() || ModuleManager.FREELOOK.isToggled()) return;
         PlayerEntity target = CombatUtil.nearest(mc, range.get());
         if (target == null) return;
         Vec3d point = visiblePoint(mc, target);

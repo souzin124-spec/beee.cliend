@@ -18,6 +18,7 @@ import me.beee.api.Keybind;
 import me.beee.api.Setting;
 import me.beee.module.Module;
 import me.beee.module.ModuleManager;
+import me.beee.social.Friends;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.CharInput;
@@ -115,6 +116,35 @@ public final class BeeeScreen extends Screen {
         }
         navs.add(new Nav("Friends", BeeeDraw.PEOPLE, View.FRIENDS, null));
         navs.add(new Nav("Configs", BeeeDraw.FOLDER, View.CONFIGS, null));
+        restore();
+    }
+
+    private void restore() {
+        UiState state = UiState.get();
+        try {
+            view = View.valueOf(state.view);
+            category = Category.valueOf(state.category);
+            filter = Filter.valueOf(state.filter);
+        } catch (IllegalArgumentException | NullPointerException ignored) {
+            // an edited or outdated file just means default position
+        }
+        for (Module m : allModules()) {
+            if (state.expanded != null && state.expanded.contains(m.getName())) {
+                expanded.add(m);
+                anim.put(m, 1f); // full height at once, so the saved scroll position is valid
+            }
+        }
+        scroll = scrollTarget = Math.max(0, state.scroll);
+    }
+
+    private void remember() {
+        UiState state = UiState.get();
+        state.view = view.name();
+        state.category = category.name();
+        state.filter = filter.name();
+        state.scroll = scrollTarget;
+        state.expanded = new ArrayList<>(expanded.stream().map(Module::getName).toList());
+        state.save();
     }
 
     private static String[] iconFor(Category c) {
@@ -265,8 +295,8 @@ public final class BeeeScreen extends Screen {
         drawHeader(c);
 
         if (view == View.CATEGORY) drawModules(c, base, dt);
-        else if (view == View.FRIENDS) drawStubPage(c, "Friends", "No friends system yet — add later.");
-        else drawStubPage(c, "Configs", "No config system yet — add later.");
+        else if (view == View.FRIENDS) drawFriends(c);
+        else drawConfigs(c);
 
         drawFooter(c);
         if (themeOpen) drawThemePopup(c);
@@ -574,9 +604,110 @@ public final class BeeeScreen extends Screen {
         if (action != null) zone(x, y, w, 18, (mx, my, btn) -> action.run());
     }
 
-    private void drawStubPage(DrawContext c, String title, String msg) {
-        BeeeDraw.textC(c, title, vpX + vpW / 2, vpY + 20, cText());
-        BeeeDraw.textC(c, msg, vpX + vpW / 2, vpY + 40, cSub());
+    // ---- Friends and Configs pages share the module list's scrolling ----
+
+    private final StringBuilder friendName = new StringBuilder();
+    private final StringBuilder configName = new StringBuilder();
+    private String confirmDelete;
+    private int rowY;
+
+    private void beginList(DrawContext c) {
+        clip = new int[]{vpX, vpY, vpX + vpW, vpY + vpH};
+        c.enableScissor(vpX, vpY, vpX + vpW, vpY + vpH);
+        rowY = vpY - (int) scroll;
+    }
+
+    private void endList(DrawContext c) {
+        c.disableScissor();
+        clip = null;
+        contentHeight = rowY + (int) scroll - vpY;
+        scrollTarget = clampScroll(scrollTarget);
+        if (contentHeight > vpH) {
+            int barH = Math.max(20, vpH * vpH / contentHeight);
+            int barY = vpY + (int) ((vpH - barH) * (scroll / Math.max(1, contentHeight - vpH)));
+            BeeeDraw.round(c, vpX + vpW - 5, barY, 5, barH, 2, cA());
+        }
+    }
+
+    private void heading(DrawContext c, String text) {
+        BeeeDraw.text(c, text, vpX + 4, rowY + 6, cSub());
+        rowY += 20;
+    }
+
+    /** A text box with one button beside it. */
+    private void inputRow(DrawContext c, StringBuilder buf, String hint, String action, Runnable run) {
+        int w = vpW - 9, bw = 62;
+        BeeeDraw.round(c, vpX, rowY, w - bw - 4, 18, 4, cField());
+        if (focusBuf == buf) BeeeDraw.ring(c, vpX, rowY, w - bw - 4, 18, 4, cA());
+        BeeeDraw.text(c, BeeeDraw.fit(buf.length() == 0 ? hint : buf.toString(), w - bw - 14), vpX + 5, rowY + 5,
+                buf.length() == 0 ? cSub() : cText());
+        zone(vpX, rowY, w - bw - 4, 18, (mx, my, b) -> {
+            focusBuf = buf;
+            focusCommit = null;
+        });
+        button(c, action, vpX + w - bw, rowY, bw, run);
+        rowY += 22;
+    }
+
+    /** A named row with buttons on the right: label/action pairs. */
+    private void entryRow(DrawContext c, String name, String[] labels, Runnable[] actions) {
+        int w = vpW - 9, bw = 46;
+        BeeeDraw.round(c, vpX, rowY, w, 22, 6, cCard());
+        BeeeDraw.text(c, BeeeDraw.fit(name, w - labels.length * (bw + 2) - 14), vpX + 8, rowY + 7, cText());
+        int x = vpX + w - labels.length * (bw + 2);
+        for (int i = 0; i < labels.length; i++) {
+            button(c, labels[i], x, rowY + 2, bw, actions[i]);
+            x += bw + 2;
+        }
+        rowY += 24;
+    }
+
+    private void drawFriends(DrawContext c) {
+        beginList(c);
+        inputRow(c, friendName, "Player name...", "Add", () -> {
+            status = Friends.add(friendName.toString()) ? "Friend added" : "Invalid name";
+            friendName.setLength(0);
+        });
+        heading(c, "Friends (combat modules ignore them)");
+        for (String name : Friends.list()) {
+            entryRow(c, name, new String[]{"Remove"}, new Runnable[]{() -> Friends.remove(name)});
+        }
+        heading(c, "Online");
+        if (client.getNetworkHandler() != null) {
+            String self = playerName();
+            List<String> online = client.getNetworkHandler().getPlayerList().stream()
+                    .map(e -> e.getProfile().name())
+                    .filter(n -> !n.equals(self) && !Friends.is(n)).sorted().limit(100).toList();
+            for (String name : online) {
+                entryRow(c, name, new String[]{"Add"}, new Runnable[]{() -> Friends.add(name)});
+            }
+        }
+        endList(c);
+    }
+
+    private void drawConfigs(DrawContext c) {
+        beginList(c);
+        inputRow(c, configName, "New config name...", "Save", () -> {
+            List<String> names = ConfigManager.profileNames();
+            String name = configName.toString().trim();
+            for (int i = 1; name.isEmpty(); i++) {
+                if (!names.contains("config-" + i)) name = "config-" + i;
+            }
+            status = ConfigManager.saveProfile(name) ? "Saved " + name : "Save failed";
+            configName.setLength(0);
+        });
+        heading(c, "Saved configs (folder: beee/configs)");
+        for (String name : ConfigManager.profileNames()) {
+            boolean sure = name.equals(confirmDelete);
+            entryRow(c, name, new String[]{"Load", "Save", sure ? "Sure?" : "Delete"}, new Runnable[]{
+                    () -> status = ConfigManager.loadProfile(name) ? "Loaded " + name : "Load failed",
+                    () -> status = ConfigManager.saveProfile(name) ? "Overwrote " + name : "Save failed",
+                    () -> {
+                        if (sure) ConfigManager.deleteProfile(name);
+                        confirmDelete = sure ? null : name;
+                    }});
+        }
+        endList(c);
     }
 
     private void drawFooter(DrawContext c) {
@@ -660,7 +791,7 @@ public final class BeeeScreen extends Screen {
         dragZone = null;
         touch = Touch.NONE;
         velocity = 0;
-        if (pressInViewport && !themeOpen && button == 0 && view == View.CATEGORY) {
+        if (pressInViewport && !themeOpen && button == 0) {
             for (int i = zones.size() - 1; i >= 0 && pressed == null; i--) {
                 if (zones.get(i).has((int) mx, (int) my)) pressed = zones.get(i);
             }
@@ -796,6 +927,7 @@ public final class BeeeScreen extends Screen {
 
     @Override
     public void removed() {
+        remember();
         ConfigManager.save();
     }
 

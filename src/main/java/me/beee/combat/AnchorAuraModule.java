@@ -93,7 +93,8 @@ public final class AnchorAuraModule extends Module {
         ClientPlayerEntity player = mc.player;
         // Re-check: players move between placing and detonating.
         float self = Explosions.damage(mc, player, Vec3d.ofCenter(pos), Explosions.ANCHOR, pos, null);
-        if (!safe(player, self)) return;
+        if (!safe(player, self)
+                || !CombatUtil.sparesFriends(mc, Vec3d.ofCenter(pos), Explosions.ANCHOR, pos, maxSelf.get())) return;
         if (player.getOffHandStack().isOf(Items.GLOWSTONE)) return; // the click would charge instead
         int slot = CombatUtil.hotbar(player, s -> !s.isOf(Items.GLOWSTONE) && !s.isOf(Items.RESPAWN_ANCHOR));
         if (slot < 0) slot = CombatUtil.hotbar(player, s -> !s.isOf(Items.GLOWSTONE));
@@ -141,7 +142,8 @@ public final class AnchorAuraModule extends Module {
             if (!free(mc, p) || !CombatUtil.inReach(mc.player, Vec3d.ofCenter(p))) continue;
             Vec3d at = Vec3d.ofCenter(p);
             float damage = Explosions.damage(mc, target, at, Explosions.ANCHOR, p, null);
-            if (damage < minDamage.get()) continue;
+            if (damage < minDamage.get()
+                    || !CombatUtil.sparesFriends(mc, at, Explosions.ANCHOR, p, maxSelf.get())) continue;
             BlockPos shield = safeAnchor.get() ? shieldSpot(mc, p) : null;
             float self = Explosions.damage(mc, mc.player, at, Explosions.ANCHOR, p, shield);
             if (!safe(mc.player, self) || damage - self * 0.5f <= bestScore) continue;

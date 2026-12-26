@@ -10,6 +10,7 @@ import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import me.beee.module.ConfigManager;
 import me.beee.module.Module;
 import me.beee.module.ModuleManager;
+import me.beee.social.Friends;
 import me.beee.sky.SkyRenderer;
 import me.beee.player.Overlay;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -35,6 +36,7 @@ public final class BeeeClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ModuleManager.init();
+        Friends.load();
         ConfigManager.load();
         HudElementRegistry.addLast(Identifier.of("beee", "overlay"),
                 (context, ticks) -> Overlay.render(context, ticks.getTickProgress(false)));
@@ -63,6 +65,8 @@ public final class BeeeClient implements ClientModInitializer {
             ModuleManager.FAKE_PLAYER.tick(client);
             ModuleManager.BLOCK_ESP.tick(client);
             Combat.tick(client);
+            ModuleManager.FREECAM.tick(client);
+            ModuleManager.FREELOOK.tick(client);
         });
     }
 
@@ -73,7 +77,7 @@ public final class BeeeClient implements ClientModInitializer {
             int key = m.getKeybind().getKey();
             boolean down = key >= 0 && InputUtil.isKeyPressed(client.getWindow(), key);
             if (!down) {
-                held.remove(m);
+                if (held.remove(m) && m == ModuleManager.FREELOOK && ModuleManager.FREELOOK.hold.get()) m.disable();
             } else if (held.add(m) && client.currentScreen == null) {
                 m.toggle();
                 changed = true;

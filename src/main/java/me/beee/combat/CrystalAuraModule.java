@@ -62,6 +62,7 @@ public final class CrystalAuraModule extends Module {
             Vec3d at = new Vec3d(e.getX(), e.getY(), e.getZ());
             float damage = Explosions.damage(mc, target, at, Explosions.CRYSTAL, null, null);
             if (damage < bestDamage
+                    || !CombatUtil.sparesFriends(mc, at, Explosions.CRYSTAL, null, maxSelf.get())
                     || !safe(player, Explosions.damage(mc, player, at, Explosions.CRYSTAL, null, null))) continue;
             best = crystal;
             bestDamage = damage;
@@ -95,6 +96,7 @@ public final class CrystalAuraModule extends Module {
             Vec3d at = new Vec3d(up.getX() + 0.5, up.getY(), up.getZ() + 0.5);
             float damage = Explosions.damage(mc, target, at, Explosions.CRYSTAL, null, null);
             if (damage < bestDamage
+                    || !CombatUtil.sparesFriends(mc, at, Explosions.CRYSTAL, null, maxSelf.get())
                     || !safe(player, Explosions.damage(mc, player, at, Explosions.CRYSTAL, null, null))) continue;
             best = base.toImmutable();
             bestDamage = damage;
