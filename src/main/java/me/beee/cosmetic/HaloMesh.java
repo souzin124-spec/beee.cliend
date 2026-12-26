@@ -69,7 +69,6 @@ final class HaloMesh {
         int r = (int) Math.min(255, 110 + 130 * lit + 40 * shine);
         int g = (int) Math.min(255, 66 + 102 * lit + 50 * shine);
         int b = (int) Math.min(255, 22 + 48 * lit + 60 * shine);
-        CosmeticsFeature.put(v, e, x, y, z, 0.5f, 0.5f, 0xFF000000 | r << 16 | g << 8 | b,
-                CosmeticsFeature.fullBright(), nx, ny, nz);
+        CosmeticsFeature.put(v, e, x, y, z, 0xFF000000 | r << 16 | g << 8 | b);
     }
 }

@@ -1,6 +1,6 @@
 package me.beee.api;
 
-public final class SliderSetting extends Setting<Float> {
+public class SliderSetting extends Setting<Float> {
     private final float min, max, step;
 
     public SliderSetting(String name, String description, float def, float min, float max, float step) {

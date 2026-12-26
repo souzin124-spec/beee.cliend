@@ -48,9 +48,9 @@ public final class HudManager {
     private static List<String> moduleLines(MinecraftClient mc, boolean preview) {
         List<String> out = new ArrayList<>();
         for (Module m : ModuleManager.getModules()) {
-            if (!m.isToggled() && m.getKeybind().isEmpty()) continue;
-            String key = m.getKeybind().isEmpty() ? "" : " [" + m.getKeybind().getDisplay() + "]";
-            out.add(m.getName() + key + (m.isToggled() ? "" : " (off)"));
+            if (m.getKeybind().isEmpty()) continue;
+            // Grey means switched off.
+            out.add((m.isToggled() ? "" : "\u00a77") + m.getName() + " [" + m.getKeybind().getDisplay() + "]");
         }
         if (out.isEmpty() && preview) out.add("Module list");
         return out;

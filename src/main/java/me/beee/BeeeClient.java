@@ -10,6 +10,8 @@ import me.beee.module.ConfigManager;
 import me.beee.module.Module;
 import me.beee.module.ModuleManager;
 import me.beee.sky.SkyRenderer;
+import me.beee.player.Overlay;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import java.util.HashSet;
 import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
@@ -33,7 +35,10 @@ public final class BeeeClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModuleManager.init();
         ConfigManager.load();
-        HudManager.register();
+        HudElementRegistry.addLast(Identifier.of("beee", "overlay"),
+                (context, ticks) -> Overlay.render(context, ticks.getTickProgress(false)));
+        HudManager.register(); // after the overlay, so HUD widgets sit on top
+        ModuleManager.FAKE_PLAYER.registerEvents();
         SkyRenderer.register();
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new CosmeticsFeature(player));
@@ -54,6 +59,8 @@ public final class BeeeClient implements ClientModInitializer {
             }
             pollKeybinds(client);
             CosmeticParticles.tick(client);
+            ModuleManager.FAKE_PLAYER.tick(client);
+            ModuleManager.BLOCK_ESP.tick(client);
         });
     }
 

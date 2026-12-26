@@ -5,6 +5,11 @@ import java.util.Collections;
 import java.util.List;
 import me.beee.api.Category;
 import me.beee.hud.HudManager;
+import me.beee.player.BlockEspModule;
+import me.beee.player.EntityEspModule;
+import me.beee.player.FakePlayerModule;
+import me.beee.player.NametagsModule;
+import me.beee.player.PlayerEspModule;
 
 /** Central module registry. The GUI reads from here. */
 public final class ModuleManager {
@@ -17,11 +22,24 @@ public final class ModuleManager {
     public static final WingsModule WINGS = new WingsModule();
     public static final HaloModule HALO = new HaloModule();
 
+    public static final NametagsModule NAMETAGS = new NametagsModule();
+    public static final PlayerEspModule PLAYER_ESP = new PlayerEspModule();
+    public static final FakePlayerModule FAKE_PLAYER = new FakePlayerModule();
+    public static final EntityEspModule PASSIVE_ESP = new EntityEspModule(false);
+    public static final EntityEspModule HOSTILE_ESP = new EntityEspModule(true);
+    public static final BlockEspModule BLOCK_ESP = new BlockEspModule();
+
     private ModuleManager() {
     }
 
     public static void init() {
         MODULES.clear();
+        register(NAMETAGS);
+        register(PLAYER_ESP);
+        register(FAKE_PLAYER);
+        register(PASSIVE_ESP);
+        register(HOSTILE_ESP);
+        register(BLOCK_ESP);
         register(WINGS);
         register(HALO);
         register(SKY);

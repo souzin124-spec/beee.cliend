@@ -36,7 +36,9 @@ public final class ConfigManager {
                 Object v = setting.get();
                 if (v instanceof Boolean b) s.addProperty(setting.getName(), b);
                 else if (v instanceof Number n) s.addProperty(setting.getName(), n);
-                else s.addProperty(setting.getName(), String.valueOf(v));
+                else if (v instanceof java.util.Set<?> set) {
+                    s.addProperty(setting.getName(), String.join(",", set.stream().map(String::valueOf).toList()));
+                } else s.addProperty(setting.getName(), String.valueOf(v));
             }
             o.add("settings", s);
             modules.add(m.getName(), o);
@@ -97,6 +99,10 @@ public final class ConfigManager {
     @SuppressWarnings("unchecked")
     private static void apply(Setting<?> setting, JsonObject o, String key) {
         if (setting instanceof SliderSetting s) s.set(o.get(key).getAsFloat());
+        else if (setting instanceof me.beee.api.ListSetting s) {
+            String joined = o.get(key).getAsString();
+            s.set(joined.isEmpty() ? java.util.Set.of() : java.util.Set.of(joined.split(",")));
+        }
         else if (setting instanceof ChoiceSetting s) s.set(o.get(key).getAsString());
         else if (setting.get() instanceof Boolean) ((Setting<Boolean>) setting).set(o.get(key).getAsBoolean());
     }

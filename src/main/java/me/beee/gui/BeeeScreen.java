@@ -10,6 +10,8 @@ import java.util.Set;
 import me.beee.api.ActionSetting;
 import me.beee.api.Category;
 import me.beee.api.ChoiceSetting;
+import me.beee.api.ColorSetting;
+import me.beee.api.ListSetting;
 import me.beee.api.SliderSetting;
 import me.beee.module.ConfigManager;
 import me.beee.api.Keybind;
@@ -520,17 +522,30 @@ public final class BeeeScreen extends Screen {
             button(c, s.getName(), x, y + 1, w, () -> action.get().run());
             return;
         }
+        if (s instanceof ListSetting list) {
+            button(c, s.getName() + " (" + list.get().size() + " selected)", x, y + 1, w,
+                    () -> client.setScreen(new ListPickerScreen(this, list)));
+            return;
+        }
         BeeeDraw.text(c, s.getName(), x, y + 4, cSub());
         Object v = s.get();
         if (s instanceof SliderSetting slider) {
             int bw = Math.max(40, w / 2);
             int bx = x + w - bw - 34;
             float t = (slider.get() - slider.min()) / (slider.max() - slider.min());
-            BeeeDraw.round(c, bx, y + 7, bw, 4, 2, BeeeTheme.off());
-            BeeeDraw.circle(c, bx + (int) (t * bw), y + 9, 6, cA());
+            if (s instanceof ColorSetting) {
+                for (int i = 0; i < bw; i++) {
+                    float hue = slider.min() + i / (float) bw * (slider.max() - slider.min());
+                    c.fill(bx + i, y + 5, bx + i + 1, y + 13, ColorSetting.argb(hue));
+                }
+            } else {
+                BeeeDraw.round(c, bx, y + 7, bw, 4, 2, BeeeTheme.off());
+            }
+            BeeeDraw.circle(c, bx + (int) (t * bw), y + 9, 6,
+                    s instanceof ColorSetting color ? color.argb() : cA());
             float val = slider.get();
             String text = val == Math.round(val) ? String.valueOf(Math.round(val)) : String.format(Locale.ROOT, "%.1f", val);
-            BeeeDraw.textR(c, text, x + w, y + 5, cText());
+            if (!(s instanceof ColorSetting)) BeeeDraw.textR(c, text, x + w, y + 5, cText());
             Drag set = (mx, my) -> slider.set(slider.min()
                     + Math.max(0f, Math.min(1f, (mx - bx) / (float) bw)) * (slider.max() - slider.min()));
             zoneDrag(bx - 8, y - 2, bw + 16, 22, (mx, my, btn) -> set.run(mx, my), set);
