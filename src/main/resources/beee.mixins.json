@@ -9,7 +9,8 @@
     "GameRendererAccessor",
     "HeldItemRendererMixin",
     "LivingEntityMixin",
-    "LivingEntityRendererMixin"
+    "LivingEntityRendererMixin",
+    "MouseMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

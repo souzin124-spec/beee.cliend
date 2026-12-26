@@ -1,6 +1,7 @@
 package me.beee;
 
 import me.beee.gui.BeeeScreen;
+import me.beee.combat.Combat;
 import me.beee.cosmetic.CosmeticParticles;
 import me.beee.cosmetic.CosmeticsFeature;
 import me.beee.hud.HudManager;
@@ -61,6 +62,7 @@ public final class BeeeClient implements ClientModInitializer {
             CosmeticParticles.tick(client);
             ModuleManager.FAKE_PLAYER.tick(client);
             ModuleManager.BLOCK_ESP.tick(client);
+            Combat.tick(client);
         });
     }
 

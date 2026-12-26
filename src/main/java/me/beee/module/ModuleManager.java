@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import me.beee.api.Category;
+import me.beee.combat.Combat;
 import me.beee.hud.HudManager;
 import me.beee.player.BlockEspModule;
 import me.beee.player.EntityEspModule;
@@ -34,6 +35,11 @@ public final class ModuleManager {
 
     public static void init() {
         MODULES.clear();
+        register(Combat.AIM);
+        register(Combat.CRYSTAL);
+        register(Combat.ANCHOR);
+        register(Combat.OFFHAND);
+        register(Combat.MAINHAND);
         register(NAMETAGS);
         register(PLAYER_ESP);
         register(FAKE_PLAYER);
