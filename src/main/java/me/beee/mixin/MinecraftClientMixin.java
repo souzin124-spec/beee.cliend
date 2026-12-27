@@ -1,5 +1,6 @@
 package me.beee.mixin;
 
+import me.beee.auto.Auto;
 import me.beee.combat.Combat;
 import me.beee.module.ModuleManager;
 import net.minecraft.client.MinecraftClient;
@@ -20,11 +21,12 @@ public abstract class MinecraftClientMixin {
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void beee$use(CallbackInfo ci) {
-        if (ModuleManager.FREECAM.isToggled()) ci.cancel();
+        if (ModuleManager.FREECAM.isToggled() || Auto.EASY_PLACE.use((MinecraftClient) (Object) this)) ci.cancel();
     }
 
     @Inject(method = "handleBlockBreaking", at = @At("HEAD"), cancellable = true)
     private void beee$mine(boolean breaking, CallbackInfo ci) {
-        if (ModuleManager.FREECAM.isToggled()) ci.cancel();
+        // Without an attack press the game would cancel the miner's progress every tick.
+        if (ModuleManager.FREECAM.isToggled() || Auto.MINE.breaking()) ci.cancel();
     }
 }

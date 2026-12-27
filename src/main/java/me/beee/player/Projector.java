@@ -10,7 +10,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Turns world positions into HUD positions, so overlays need no depth test tricks. */
-final class Projector {
+public final class Projector {
     private static final float NEAR = 0.05f;
 
     private final Vec3d camera;
@@ -18,7 +18,7 @@ final class Projector {
     private final float focal;
     final int width, height;
 
-    Projector(MinecraftClient mc, float tickProgress) {
+    public Projector(MinecraftClient mc, float tickProgress) {
         Camera cam = mc.gameRenderer.getCamera();
         camera = ((CameraAccessor) cam).beee$pos();
         inverse = new Quaternionf(cam.getRotation()).conjugate();
@@ -43,7 +43,11 @@ final class Projector {
         return v.z > -NEAR ? null : screen(v);
     }
 
-    void box(DrawContext c, double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+    public void line(DrawContext c, double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+        segment(c, view(x0, y0, z0), view(x1, y1, z1), color);
+    }
+
+    public void box(DrawContext c, double x0, double y0, double z0, double x1, double y1, double z1, int color) {
         Vector3f[] p = new Vector3f[8];
         for (int i = 0; i < 8; i++) {
             p[i] = view((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? y0 : y1, (i & 4) == 0 ? z0 : z1);

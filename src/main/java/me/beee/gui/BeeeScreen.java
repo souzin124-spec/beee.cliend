@@ -65,7 +65,7 @@ public final class BeeeScreen extends Screen {
 
     private static final Category[] CATS = {
             Category.COMBAT, Category.MOVEMENT, Category.RENDER, Category.PLAYER,
-            Category.EXPLOIT, Category.MISC, Category.CLIENT, Category.HUD
+            Category.EXPLOIT, Category.MISC, Category.CLIENT, Category.HUD, Category.AUTOMATIC
     };
 
     private View view = View.CATEGORY;
@@ -156,6 +156,7 @@ public final class BeeeScreen extends Screen {
             case EXPLOIT -> BeeeDraw.BOLT;
             case MISC -> BeeeDraw.GRID;
             case CLIENT -> BeeeDraw.GEAR;
+            case AUTOMATIC -> BeeeDraw.GRID;
             default -> BeeeDraw.MONITOR;
         };
     }

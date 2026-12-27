@@ -8,7 +8,8 @@ public enum Category {
     EXPLOIT("Exploit"),
     MISC("Misc"),
     CLIENT("Client"),
-    HUD("HUD");
+    HUD("HUD"),
+    AUTOMATIC("Automatic");
 
     private final String name;
 

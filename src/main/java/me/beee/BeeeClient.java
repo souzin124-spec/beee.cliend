@@ -1,6 +1,8 @@
 package me.beee;
 
 import me.beee.gui.BeeeScreen;
+import me.beee.auto.Auto;
+import me.beee.auto.AutoOverlay;
 import me.beee.combat.Combat;
 import me.beee.cosmetic.CosmeticParticles;
 import me.beee.cosmetic.CosmeticsFeature;
@@ -40,6 +42,8 @@ public final class BeeeClient implements ClientModInitializer {
         ConfigManager.load();
         HudElementRegistry.addLast(Identifier.of("beee", "overlay"),
                 (context, ticks) -> Overlay.render(context, ticks.getTickProgress(false)));
+        HudElementRegistry.addLast(Identifier.of("beee", "automation"),
+                (context, ticks) -> AutoOverlay.render(context, ticks.getTickProgress(false)));
         HudManager.register(); // after the overlay, so HUD widgets sit on top
         ModuleManager.FAKE_PLAYER.registerEvents();
         SkyRenderer.register();
@@ -48,9 +52,9 @@ public final class BeeeClient implements ClientModInitializer {
         });
 
         openGui = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.beee.open",
+                "key.beee.menu",
                 InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                GLFW.GLFW_KEY_P,
                 CATEGORY
         ));
 
@@ -65,6 +69,7 @@ public final class BeeeClient implements ClientModInitializer {
             ModuleManager.FAKE_PLAYER.tick(client);
             ModuleManager.BLOCK_ESP.tick(client);
             Combat.tick(client);
+            Auto.tick(client);
             ModuleManager.FREECAM.tick(client);
             ModuleManager.FREELOOK.tick(client);
         });
