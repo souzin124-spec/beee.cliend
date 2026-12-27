@@ -8,6 +8,7 @@ import java.util.List;
 import me.beee.api.ActionSetting;
 import me.beee.api.Category;
 import me.beee.api.ChoiceSetting;
+import me.beee.api.ColorSetting;
 import me.beee.api.Setting;
 import me.beee.api.SliderSetting;
 import me.beee.module.ConfigManager;
@@ -33,6 +34,8 @@ public final class ArenaModule extends Module {
             () -> List.of("All", "Single", "Up to")));
     public final SliderSetting layer = (SliderSetting) add(new SliderSetting("Layer", "From the bottom", 0, 0, 127, 1));
     public final Setting<Boolean> mistakes = add(new Setting<>("Show wrong blocks", "Purple", true));
+
+    public final ColorSetting frame = (ColorSetting) add(new ColorSetting("Frame color", 40));
 
     private State state;
 

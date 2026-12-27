@@ -5,12 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import me.beee.api.ActionSetting;
 import me.beee.api.Category;
 import me.beee.api.ChoiceSetting;
+import me.beee.api.ColorSetting;
 import me.beee.api.SliderSetting;
 import me.beee.module.ConfigManager;
 import me.beee.module.Module;
@@ -24,6 +26,7 @@ import net.minecraft.util.math.BlockPos;
 public final class SchematicModule extends Module {
     public final ChoiceSetting file = (ChoiceSetting) add(new ChoiceSetting("File", "Tap to change", "none",
             SchematicModule::files));
+    public final ColorSetting frame = (ColorSetting) add(new ColorSetting("Frame color", 215));
     public final SliderSetting shown = (SliderSetting) add(new SliderSetting("Outlines shown", "", 100, 20, 400, 20));
 
     private Map<BlockPos, BlockState> blocks = Map.of();
@@ -33,6 +36,10 @@ public final class SchematicModule extends Module {
 
     public SchematicModule() {
         super("Schematic", "Shows a build as outlines", Category.AUTOMATIC);
+        add(new ActionSetting("Choose from list", "", () -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            mc.setScreen(new SchematicPickerScreen(mc.currentScreen));
+        }));
         add(new ActionSetting("Place at my feet", "", this::placeHere));
         add(new ActionSetting("Rotate 90°", "", () -> {
             Auto.ARENA.state().turns = (Auto.ARENA.state().turns + 1) % 4;
@@ -43,7 +50,7 @@ public final class SchematicModule extends Module {
         add(new ActionSetting("Reload file", "", () -> loaded = null));
     }
 
-    private static Path folder() {
+    static Path folder() {
         Path p = ConfigManager.dir().resolve("schematics");
         try {
             Files.createDirectories(p);
@@ -53,7 +60,7 @@ public final class SchematicModule extends Module {
         return p;
     }
 
-    private static List<String> files() {
+    static List<String> files() {
         try (var s = Files.list(folder())) {
             return s.map(p -> p.getFileName().toString())
                     .filter(n -> n.endsWith(".nbt") || n.endsWith(".litematic")).sorted().toList();
@@ -99,17 +106,43 @@ public final class SchematicModule extends Module {
         loaded = key;
         turns = Auto.ARENA.state().turns;
         blocks = Map.of();
+        extent = null;
         if (!files().contains(file.get())) return;
         try {
-            Map<BlockPos, BlockState> raw = SchematicFile.read(folder().resolve(file.get()));
+            Map<BlockPos, BlockState> raw = SchematicFile.read(folder().resolve(file.get()), new HashSet<>());
             BlockRotation rotation = BlockRotation.values()[turns];
             Map<BlockPos, BlockState> turned = new LinkedHashMap<>();
             for (var e : raw.entrySet()) turned.put(e.getKey().rotate(rotation), e.getValue().rotate(rotation));
             blocks = turned;
+            measure();
             AutoUtil.say("Loaded " + blocks.size() + " blocks");
         } catch (Exception e) {
             AutoUtil.say("Could not load: " + e.getMessage());
         }
+    }
+
+    /** Smallest and largest offset of the loaded schematic, after rotation. */
+    private BlockPos[] extent;
+
+    private void measure() {
+        if (blocks.isEmpty()) return;
+        int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
+        for (BlockPos p : blocks.keySet()) {
+            x0 = Math.min(x0, p.getX());
+            y0 = Math.min(y0, p.getY());
+            z0 = Math.min(z0, p.getZ());
+            x1 = Math.max(x1, p.getX());
+            y1 = Math.max(y1, p.getY());
+            z1 = Math.max(z1, p.getZ());
+        }
+        extent = new BlockPos[]{new BlockPos(x0, y0, z0), new BlockPos(x1, y1, z1)};
+    }
+
+    /** {min, max} world blocks covered by the placed schematic, or null. */
+    public BlockPos[] bounds() {
+        int[] o = Auto.ARENA.state().origin;
+        if (o == null || extent == null) return null;
+        return new BlockPos[]{extent[0].add(o[0], o[1], o[2]), extent[1].add(o[0], o[1], o[2])};
     }
 
     /** The block wanted at a world position, honouring the layer filter, or null. */

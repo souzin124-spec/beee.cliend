@@ -1,5 +1,6 @@
 package me.beee.auto;
 
+import me.beee.gui.BeeeDraw;
 import me.beee.player.Projector;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -20,10 +21,11 @@ public final class AutoOverlay {
 
         BlockPos[] box = Auto.ARENA.box();
         if (arena && box != null) {
-            view.box(c, box[0].getX(), box[0].getY(), box[0].getZ(),
-                    box[1].getX() + 1, box[1].getY() + 1, box[1].getZ() + 1, 0xFFFFFFFF);
+            frame(c, view, box, Auto.ARENA.frame.argb(), "Selection");
         }
         if (schematic) {
+            BlockPos[] bounds = Auto.SCHEMATIC.bounds();
+            if (bounds != null) frame(c, view, bounds, Auto.SCHEMATIC.frame.argb(), "Schematic");
             for (BlockPos p : Auto.SCHEMATIC.missing()) outline(c, view, p, 0.1, 0xA055FFFF);
             if (Auto.ARENA.mistakes.get()) {
                 for (BlockPos p : Auto.SCHEMATIC.wrong()) outline(c, view, p, 0, 0xFFAA33FF);
@@ -40,6 +42,16 @@ public final class AutoOverlay {
                         feet.x + Math.cos(b) * radius, feet.y + 0.05, feet.z + Math.sin(b) * radius, color);
             }
         }
+    }
+
+    /** A box around the whole area with its size written above it. */
+    private static void frame(DrawContext c, Projector view, BlockPos[] b, int color, String name) {
+        view.box(c, b[0].getX(), b[0].getY(), b[0].getZ(), b[1].getX() + 1, b[1].getY() + 1, b[1].getZ() + 1, color);
+        float[] at = view.project((b[0].getX() + b[1].getX() + 1) / 2.0, b[1].getY() + 1.4,
+                (b[0].getZ() + b[1].getZ() + 1) / 2.0);
+        if (at == null) return;
+        BeeeDraw.textC(c, name + " " + (b[1].getX() - b[0].getX() + 1) + " x " + (b[1].getY() - b[0].getY() + 1)
+                + " x " + (b[1].getZ() - b[0].getZ() + 1), Math.round(at[0]), Math.round(at[1]), color);
     }
 
     private static void outline(DrawContext c, Projector view, BlockPos p, double inset, int color) {

@@ -38,7 +38,7 @@ public final class Projector {
     }
 
     /** HUD position, or null when behind the camera. */
-    float[] project(double x, double y, double z) {
+    public float[] project(double x, double y, double z) {
         Vector3f v = view(x, y, z);
         return v.z > -NEAR ? null : screen(v);
     }

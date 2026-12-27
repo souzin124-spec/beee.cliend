@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.nbt.NbtCompound;
@@ -26,11 +27,12 @@ final class SchematicFile {
     private SchematicFile() {
     }
 
-    static Map<BlockPos, BlockState> read(Path path) throws IOException {
+    /** @param unknown collects block ids this game does not have */
+    static Map<BlockPos, BlockState> read(Path path, Set<String> unknown) throws IOException {
         NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.ofUnlimitedBytes());
         Map<BlockPos, BlockState> out = new LinkedHashMap<>();
-        if (path.toString().endsWith(".litematic")) readLitematic(root, out);
-        else readStructure(root, out);
+        if (path.toString().endsWith(".litematic")) readLitematic(root, out, unknown);
+        else readStructure(root, out, unknown);
         // Start the schematic at 0 0 0 whatever the file used.
         int x = Integer.MAX_VALUE, y = Integer.MAX_VALUE, z = Integer.MAX_VALUE;
         for (BlockPos p : out.keySet()) {
@@ -43,8 +45,8 @@ final class SchematicFile {
         return shifted;
     }
 
-    private static void readStructure(NbtCompound root, Map<BlockPos, BlockState> out) {
-        List<BlockState> palette = palette(root.getListOrEmpty("palette"));
+    private static void readStructure(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown) {
+        List<BlockState> palette = palette(root.getListOrEmpty("palette"), unknown);
         NbtList blocks = root.getListOrEmpty("blocks");
         for (int i = 0; i < blocks.size() && out.size() < LIMIT; i++) {
             NbtCompound b = blocks.getCompoundOrEmpty(i);
@@ -55,7 +57,8 @@ final class SchematicFile {
         }
     }
 
-    private static void readLitematic(NbtCompound root, Map<BlockPos, BlockState> out) throws IOException {
+    private static void readLitematic(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown)
+            throws IOException {
         NbtCompound regions = root.getCompoundOrEmpty("Regions");
         for (String name : regions.getKeys()) {
             NbtCompound region = regions.getCompoundOrEmpty(name);
@@ -68,7 +71,7 @@ final class SchematicFile {
             sx = Math.abs(sx);
             sy = Math.abs(sy);
             sz = Math.abs(sz);
-            List<BlockState> palette = palette(region.getListOrEmpty("BlockStatePalette"));
+            List<BlockState> palette = palette(region.getListOrEmpty("BlockStatePalette"), unknown);
             long[] data = region.getLongArray("BlockStates").orElse(new long[0]);
             int bits = Math.max(2, 32 - Integer.numberOfLeadingZeros(Math.max(1, palette.size() - 1)));
             long volume = (long) sx * sy * sz;
@@ -86,11 +89,13 @@ final class SchematicFile {
         }
     }
 
-    private static List<BlockState> palette(NbtList list) {
+    private static List<BlockState> palette(NbtList list, Set<String> unknown) {
         List<BlockState> out = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {
             NbtCompound entry = list.getCompoundOrEmpty(i);
-            Block block = Registries.BLOCK.get(Identifier.of(entry.getString("Name", "minecraft:air")));
+            Identifier id = Identifier.of(entry.getString("Name", "minecraft:air"));
+            if (!Registries.BLOCK.containsId(id)) unknown.add(id.toString());
+            Block block = Registries.BLOCK.get(id);
             BlockState state = block.getDefaultState();
             NbtCompound props = entry.getCompoundOrEmpty("Properties");
             for (String key : props.getKeys()) {
