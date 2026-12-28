@@ -1,11 +1,16 @@
 package me.beee.auto;
 
+import java.util.HashMap;
+import java.util.Map;
 import me.beee.api.Category;
 import me.beee.api.ColorSetting;
+import me.beee.api.Setting;
 import me.beee.api.SliderSetting;
 import me.beee.module.Module;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 
@@ -14,10 +19,15 @@ public final class AutoBuildModule extends Module {
     public final ColorSetting circle = (ColorSetting) add(new ColorSetting("Circle color", 180));
     public final SliderSetting delay = (SliderSetting) add(new SliderSetting("Place delay", "Ticks", 4, 0, 20, 1));
     public final SliderSetting turnSpeed = (SliderSetting) add(new SliderSetting("Turn speed", "Degrees per second", 360, 90, 1440, 30));
+    public final Setting<Boolean> restock = add(new Setting<>("Restock from inventory", "", true));
+    public final SliderSetting restockSlot = (SliderSetting) add(new SliderSetting("Restock slot", "If hotbar is full", 9, 1, 9, 1));
 
     private BlockPos target, requested;
     private boolean aimed;
     private int wait;
+    private long time, lastWarning;
+    private final Map<BlockPos, Integer> attempts = new HashMap<>();
+    private final Map<BlockPos, Long> cooldown = new HashMap<>();
 
     public AutoBuildModule() {
         super("Auto Building", "Builds the schematic around you", Category.AUTOMATIC);
@@ -30,12 +40,15 @@ public final class AutoBuildModule extends Module {
 
     @Override
     public void onEnable() {
+        attempts.clear();
+        cooldown.clear();
         if (!Auto.SCHEMATIC.isToggled()) Auto.SCHEMATIC.enable();
     }
 
     @Override
     public void onDisable() {
         target = null;
+        aimed = false;
     }
 
     /** Easy Place asks for one block this way, even while Auto Building is off. */
@@ -44,6 +57,7 @@ public final class AutoBuildModule extends Module {
     }
 
     public void tick(MinecraftClient mc) {
+        time++;
         if (wait > 0) {
             wait--;
             return;
@@ -61,6 +75,7 @@ public final class AutoBuildModule extends Module {
             // Lowest first so upper blocks have support; the list is already nearest first.
             for (BlockPos p : Auto.SCHEMATIC.missing().stream()
                     .sorted((a, b) -> Integer.compare(a.getY(), b.getY())).toList()) {
+                if (cooldown.getOrDefault(p, 0L) > time) continue;
                 plan = plan(mc, p, exact);
                 if (plan != null) {
                     target = p;
@@ -68,7 +83,18 @@ public final class AutoBuildModule extends Module {
                 }
             }
         }
-        if (plan == null) return;
+        if (plan == null) {
+            warnShortage(mc);
+            wait = 5; // nothing to do: do not rescan every tick
+            return;
+        }
+
+        if (plan.slot() >= 9) {
+            int moved = InventoryUtil.toHotbar(mc, plan.slot(), Math.round(restockSlot.get()) - 1, this::needed);
+            aimed = false;
+            wait = moved < 0 ? 10 : Math.max(3, Math.round(delay.get())); // let the server sync
+            return;
+        }
 
         // Click only after a full tick of looking there, so the server already knows the rotation.
         boolean onTarget = AutoUtil.turn(mc.player, plan.hit().getPos(), turnSpeed.get());
@@ -80,10 +106,33 @@ public final class AutoBuildModule extends Module {
         if (mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, plan.hit()).isAccepted()) {
             mc.player.swingHand(Hand.MAIN_HAND);
         }
+        // A position that keeps failing (server refuses) is left alone for a while.
+        if (attempts.merge(target, 1, Integer::sum) >= 3) {
+            attempts.remove(target);
+            cooldown.put(target, time + 100);
+        }
         target = null;
         requested = null;
         aimed = false;
         wait = Math.round(delay.get());
+    }
+
+    private boolean needed(ItemStack stack) {
+        return Auto.SCHEMATIC.materials().stream().anyMatch(m -> stack.isOf(m.item()));
+    }
+
+    private void warnShortage(MinecraftClient mc) {
+        if (time - lastWarning < 100) return;
+        for (BlockPos p : Auto.SCHEMATIC.missing()) {
+            BlockState want = Auto.SCHEMATIC.wanted(p);
+            if (want == null || Placement.cost(want) == 0) continue;
+            Item item = want.getBlock().asItem();
+            if (InventoryUtil.count(mc.player, item) == 0) {
+                AutoUtil.say("Missing item: " + new ItemStack(item).getName().getString());
+                lastWarning = time;
+                return;
+            }
+        }
     }
 
     private static Placement plan(MinecraftClient mc, BlockPos p, boolean exact) {

@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,29 +15,45 @@ import me.beee.api.ActionSetting;
 import me.beee.api.Category;
 import me.beee.api.ChoiceSetting;
 import me.beee.api.ColorSetting;
+import me.beee.api.Setting;
 import me.beee.api.SliderSetting;
 import me.beee.module.ConfigManager;
 import me.beee.module.Module;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Item;
 import net.minecraft.util.BlockRotation;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 
 /** Loads a schematic and keeps track of which blocks are still missing or wrong. */
 public final class SchematicModule extends Module {
+    /** One line of the shopping list. */
+    record Material(Item item, int need, int have) {
+    }
+
+    private static final int COUNT_PER_TICK = 10_000;
+
     public final ChoiceSetting file = (ChoiceSetting) add(new ChoiceSetting("File", "Tap to change", "none",
             SchematicModule::files));
     public final ColorSetting frame = (ColorSetting) add(new ColorSetting("Frame color", 215));
     public final SliderSetting shown = (SliderSetting) add(new SliderSetting("Outlines shown", "", 100, 20, 400, 20));
+    public final Setting<Boolean> ghost = add(new Setting<>("Ghost blocks", "", true));
+    public final SliderSetting opacity = (SliderSetting) add(new SliderSetting("Ghost opacity", "%", 50, 10, 90, 5));
+    public final Setting<Boolean> materialList = add(new Setting<>("Material list", "", true));
 
     private Map<BlockPos, BlockState> blocks = Map.of();
+    private List<Map.Entry<BlockPos, BlockState>> entries = List.of();
     private String loaded;
-    private int turns, ticks;
-    private List<BlockPos> missing = List.of(), wrong = List.of();
+    private int turns, ticks, cursor;
+    private final Map<Item, Integer> counting = new HashMap<>();
+    // Immutable snapshots: written on tick, read while rendering.
+    private volatile List<BlockPos> missing = List.of(), wrong = List.of();
+    private volatile Map<BlockPos, BlockState> ghosts = Map.of();
+    private volatile List<Material> materials = List.of();
 
     public SchematicModule() {
-        super("Schematic", "Shows a build as outlines", Category.AUTOMATIC);
+        super("Schematic", "Shows a build as ghost blocks", Category.AUTOMATIC);
         add(new ActionSetting("Choose from list", "", () -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             mc.setScreen(new SchematicPickerScreen(mc.currentScreen));
@@ -48,6 +66,7 @@ public final class SchematicModule extends Module {
         add(new ActionSetting("Save selection as file", "", this::saveSelection));
         add(new ActionSetting("Open folder", "", () -> Util.getOperatingSystem().open(folder().toFile())));
         add(new ActionSetting("Reload file", "", () -> loaded = null));
+        GhostRenderer.register();
     }
 
     static Path folder() {
@@ -106,7 +125,14 @@ public final class SchematicModule extends Module {
         loaded = key;
         turns = Auto.ARENA.state().turns;
         blocks = Map.of();
+        entries = List.of();
         extent = null;
+        missing = List.of();
+        wrong = List.of();
+        ghosts = Map.of();
+        materials = List.of();
+        counting.clear();
+        cursor = 0;
         if (!files().contains(file.get())) return;
         try {
             Map<BlockPos, BlockState> raw = SchematicFile.read(folder().resolve(file.get()), new HashSet<>());
@@ -114,6 +140,7 @@ public final class SchematicModule extends Module {
             Map<BlockPos, BlockState> turned = new LinkedHashMap<>();
             for (var e : raw.entrySet()) turned.put(e.getKey().rotate(rotation), e.getValue().rotate(rotation));
             blocks = turned;
+            entries = List.copyOf(turned.entrySet());
             measure();
             AutoUtil.say("Loaded " + blocks.size() + " blocks");
         } catch (Exception e) {
@@ -155,16 +182,44 @@ public final class SchematicModule extends Module {
 
     public List<BlockPos> missing() { return missing; }
     public List<BlockPos> wrong() { return wrong; }
+    Map<BlockPos, BlockState> ghosts() { return ghosts; }
+    List<Material> materials() { return materials; }
+
+    /** Counts missing items over the whole schematic, a slice per tick. */
+    private void countMaterials(MinecraftClient mc, int[] o) {
+        int end = Math.min(entries.size(), cursor + COUNT_PER_TICK);
+        for (; cursor < end; cursor++) {
+            var e = entries.get(cursor);
+            if (!Auto.ARENA.shows(e.getKey().getY())) continue;
+            int cost = Placement.cost(e.getValue());
+            if (cost == 0) continue;
+            BlockPos p = e.getKey().add(o[0], o[1], o[2]);
+            // Unloaded positions count as missing: we cannot know.
+            if (!mc.world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4) || mc.world.getBlockState(p).isReplaceable()) {
+                counting.merge(e.getValue().getBlock().asItem(), cost, Integer::sum);
+            }
+        }
+        if (cursor < entries.size()) return;
+        List<Material> list = new ArrayList<>();
+        counting.forEach((item, need) -> list.add(new Material(item, need, InventoryUtil.count(mc.player, item))));
+        // Short items first, then by amount.
+        list.sort(Comparator.comparing((Material m) -> m.have() >= m.need())
+                .thenComparing(Material::need, Comparator.reverseOrder()));
+        materials = List.copyOf(list);
+        counting.clear();
+        cursor = 0;
+    }
 
     public void tick(MinecraftClient mc) {
         if (!isToggled() || mc.world == null || mc.player == null) return;
         load();
-        if (ticks++ % 5 != 0) return;
         int[] o = Auto.ARENA.state().origin;
+        if (o != null) countMaterials(mc, o);
+        if (ticks++ % 5 != 0) return;
         List<BlockPos> gaps = new ArrayList<>(), mistakes = new ArrayList<>();
         if (o != null) {
             BlockPos here = mc.player.getBlockPos();
-            for (var e : blocks.entrySet()) {
+            for (var e : entries) {
                 BlockPos p = e.getKey().add(o[0], o[1], o[2]);
                 if (!Auto.ARENA.shows(e.getKey().getY()) || p.getSquaredDistance(here) > 24 * 24) continue;
                 BlockState real = mc.world.getBlockState(p);
@@ -178,5 +233,11 @@ public final class SchematicModule extends Module {
         int max = Math.round(shown.get());
         missing = List.copyOf(gaps.subList(0, Math.min(max, gaps.size())));
         wrong = List.copyOf(mistakes.subList(0, Math.min(max, mistakes.size())));
+        Map<BlockPos, BlockState> next = new LinkedHashMap<>();
+        for (BlockPos p : missing) {
+            BlockState want = wanted(p);
+            if (want != null) next.put(p, want);
+        }
+        ghosts = Collections.unmodifiableMap(next);
     }
 }

@@ -4,11 +4,14 @@ import me.beee.gui.BeeeDraw;
 import me.beee.player.Projector;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
-/** Selection box, schematic outlines and the reach circle. */
+/** Selection box, schematic outlines, material list and the reach circle. */
 public final class AutoOverlay {
+    private static final int ROWS = 10;
+
     private AutoOverlay() {
     }
 
@@ -27,9 +30,11 @@ public final class AutoOverlay {
             BlockPos[] bounds = Auto.SCHEMATIC.bounds();
             if (bounds != null) frame(c, view, bounds, Auto.SCHEMATIC.frame.argb(), "Schematic");
             for (BlockPos p : Auto.SCHEMATIC.missing()) outline(c, view, p, 0.1, 0xA055FFFF);
+            if (Auto.SCHEMATIC.ghost.get()) icons(c, mc, view);
             if (Auto.ARENA.mistakes.get()) {
                 for (BlockPos p : Auto.SCHEMATIC.wrong()) outline(c, view, p, 0, 0xFFAA33FF);
             }
+            if (Auto.SCHEMATIC.materialList.get()) materials(c);
         }
         if (build) {
             Vec3d feet = mc.player.getLerpedPos(tickProgress);
@@ -42,6 +47,32 @@ public final class AutoOverlay {
                         feet.x + Math.cos(b) * radius, feet.y + 0.05, feet.z + Math.sin(b) * radius, color);
             }
         }
+    }
+
+    /** Item icons for blocks that have no block model to ghost. */
+    private static void icons(DrawContext c, MinecraftClient mc, Projector view) {
+        for (var e : Auto.SCHEMATIC.ghosts().entrySet()) {
+            if (GhostRenderer.hasModel(mc, e.getValue())) continue;
+            BlockPos p = e.getKey();
+            float[] at = view.project(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
+            if (at != null) {
+                c.drawItem(new ItemStack(e.getValue().getBlock().asItem()), Math.round(at[0]) - 8,
+                        Math.round(at[1]) - 8);
+            }
+        }
+    }
+
+    private static void materials(DrawContext c) {
+        var list = Auto.SCHEMATIC.materials();
+        int y = 60;
+        for (int i = 0; i < Math.min(ROWS, list.size()); i++, y += 18) {
+            var m = list.get(i);
+            ItemStack stack = new ItemStack(m.item());
+            c.drawItem(stack, 4, y);
+            BeeeDraw.text(c, stack.getName().getString() + "  " + m.have() + "/" + m.need(), 24, y + 4,
+                    m.have() >= m.need() ? 0xFF55FF55 : m.have() > 0 ? 0xFFFFFF55 : 0xFFFF5555);
+        }
+        if (list.size() > ROWS) BeeeDraw.text(c, "+" + (list.size() - ROWS) + " more", 24, y, 0xFFAAAAAA);
     }
 
     /** A box around the whole area with its size written above it. */
