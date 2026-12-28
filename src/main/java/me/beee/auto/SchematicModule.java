@@ -223,7 +223,8 @@ public final class SchematicModule extends Module {
                 BlockPos p = e.getKey().add(o[0], o[1], o[2]);
                 if (!Auto.ARENA.shows(e.getKey().getY()) || p.getSquaredDistance(here) > 24 * 24) continue;
                 BlockState real = mc.world.getBlockState(p);
-                if (real.isReplaceable()) gaps.add(p);
+                if (Placement.present(real, e.getValue())) continue;
+                if (real.isReplaceable() || Placement.unfinished(real, e.getValue())) gaps.add(p);
                 else if (!Placement.matches(real, e.getValue())) mistakes.add(p);
             }
             Comparator<BlockPos> near = Comparator.comparingDouble((BlockPos p) -> p.getSquaredDistance(here));

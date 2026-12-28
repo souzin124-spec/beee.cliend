@@ -29,9 +29,10 @@ public final class EasyPlaceModule extends Module {
             BlockPos p = BlockPos.ofFloored(eye.add(look.multiply(t)));
             if (p.equals(last)) continue;
             last = p;
-            if (!mc.world.getBlockState(p).isReplaceable()) return false; // a real block is in the way
-            BlockState want = Auto.SCHEMATIC.wanted(p);
-            if (want != null && Placement.find(mc, p, want, true) != null) {
+            BlockState real = mc.world.getBlockState(p), want = Auto.SCHEMATIC.wanted(p);
+            boolean half = want != null && Placement.halfSlab(real, want);
+            if (!real.isReplaceable() && !half) return false; // a real block is in the way
+            if (want != null && Placement.plan(mc, p, want, true) != null) {
                 Auto.BUILD.request(p);
                 return true;
             }

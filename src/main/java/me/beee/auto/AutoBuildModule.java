@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 
 /** Places missing schematic blocks within reach. It never moves you. */
 public final class AutoBuildModule extends Module {
@@ -64,10 +65,9 @@ public final class AutoBuildModule extends Module {
             return;
         }
         if (!(isToggled() || requested != null) || !AutoUtil.ready(mc)) return;
-        boolean exact = Auto.EASY_PLACE.isToggled();
         Placement plan = null;
         if (requested != null) target = requested;
-        if (target != null) plan = plan(mc, target, exact);
+        if (target != null) plan = plan(mc, target);
         if (plan == null) {
             requested = null;
             target = null;
@@ -77,7 +77,7 @@ public final class AutoBuildModule extends Module {
             for (BlockPos p : Auto.SCHEMATIC.missing().stream()
                     .sorted((a, b) -> Integer.compare(a.getY(), b.getY())).toList()) {
                 if (cooldown.getOrDefault(p, 0L) > time) continue;
-                plan = plan(mc, p, exact);
+                plan = plan(mc, p);
                 if (plan != null) {
                     target = p;
                     break;
@@ -105,13 +105,18 @@ public final class AutoBuildModule extends Module {
         }
         mc.player.getInventory().setSelectedSlot(plan.slot());
         float yaw = mc.player.getYaw(), pitch = mc.player.getPitch();
-        if (plan.rotation() != null) look(mc, plan.rotation()[0], plan.rotation()[1]);
+        // Send the shortest turn: a wrapped yaw would look like a huge snap.
+        if (plan.rotation() != null) {
+            look(mc, yaw + MathHelper.wrapDegrees(plan.rotation()[0] - yaw), plan.rotation()[1]);
+        }
+        // Slabs and click-to-adjust blocks need several clicks (note blocks up to 24).
+        int limit = mc.world.getBlockState(target).isReplaceable() ? 3 : 30;
         if (mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, plan.hit()).isAccepted()) {
             mc.player.swingHand(Hand.MAIN_HAND);
         }
         if (plan.rotation() != null) look(mc, yaw, pitch); // the client would not resend it by itself
         // A position that keeps failing (server refuses) is left alone for a while.
-        if (attempts.merge(target, 1, Integer::sum) >= 3) {
+        if (attempts.merge(target, 1, Integer::sum) >= limit) {
             attempts.remove(target);
             cooldown.put(target, time + 100);
         }
@@ -146,8 +151,9 @@ public final class AutoBuildModule extends Module {
         }
     }
 
-    private static Placement plan(MinecraftClient mc, BlockPos p, boolean exact) {
+    /** Always exact: a wrong orientation is worse than a gap. */
+    private static Placement plan(MinecraftClient mc, BlockPos p) {
         BlockState want = Auto.SCHEMATIC.wanted(p);
-        return want == null ? null : Placement.find(mc, p, want, exact);
+        return want == null ? null : Placement.plan(mc, p, want, true);
     }
 }

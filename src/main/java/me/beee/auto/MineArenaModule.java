@@ -46,11 +46,11 @@ public final class MineArenaModule extends Module {
 
     public final SliderSetting minDurability = (SliderSetting) add(new SliderSetting("Pickaxe reserve", "Durability left", 20, 10, 30, 1));
 
-    private BlockPos target, goal, pillarBase;
+    private BlockPos target, goal, anchor, pillarBase;
     private Direction targetSide;
     private Deque<BlockPos> path;
-    private boolean breaking, walking, cleanup;
-    private int targetTicks, targetLimit, stall, pathFails, pillarTicks, placed, clutches;
+    private boolean breaking, walking, cleanup, approaching;
+    private int targetTicks, targetLimit, stall, pillarTicks, placed, clutches;
     private int savedSlot = -1, pickSlot = -1;
     private long time, lastProgress, nextPlan;
     private double closest;
@@ -89,10 +89,10 @@ public final class MineArenaModule extends Module {
         MinecraftClient mc = MinecraftClient.getInstance();
         pickSlot = mc.player != null && mc.player.getMainHandStack().isIn(ItemTags.PICKAXES)
                 ? mc.player.getInventory().getSelectedSlot() : -1;
-        goal = pillarBase = null;
+        goal = anchor = pillarBase = null;
         path = null;
         cleanup = false;
-        placed = clutches = pathFails = 0;
+        placed = clutches = 0;
         time = lastProgress = nextPlan = 0;
         fails.clear();
         broken.clear();
@@ -199,14 +199,17 @@ public final class MineArenaModule extends Module {
     // ---- aiming ----
 
     private BlockHitResult sight(MinecraftClient mc, BlockPos p, Direction side) {
-        Vec3d eye = mc.player.getEyePos();
+        return trace(mc, mc.player.getEyePos(), p, side, mc.player.getBlockInteractionRange());
+    }
+
+    /** Shared by mining and goal search, so a chosen goal really is hittable. */
+    private BlockHitResult trace(MinecraftClient mc, Vec3d eye, BlockPos p, Direction side, double reach) {
         Vec3d point = Vec3d.ofCenter(p);
         if (wide()) point = point.add(side.getOffsetX() * 0.49, side.getOffsetY() * 0.49, side.getOffsetZ() * 0.49);
         BlockHitResult hit = mc.world.raycast(new RaycastContext(eye, point, RaycastContext.ShapeType.OUTLINE,
                 RaycastContext.FluidHandling.NONE, mc.player));
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(p)
-                || eye.distanceTo(hit.getPos()) > mc.player.getBlockInteractionRange()
-                || wide() && hit.getSide() != side) return null;
+                || eye.distanceTo(hit.getPos()) > reach || wide() && hit.getSide() != side) return null;
         return hit;
     }
 
@@ -293,9 +296,16 @@ public final class MineArenaModule extends Module {
                 stopBreaking(mc);
             }
         }
-        if (target == null && !acquire(mc, box)) {
-            travel(mc, box);
-            return;
+        if (target == null) {
+            // Commit to the current path; re-targeting on the way causes back-and-forth.
+            if (path != null && !path.isEmpty()) {
+                follow(mc);
+                return;
+            }
+            if (!acquire(mc, box)) {
+                travel(mc, box);
+                return;
+            }
         }
         mine(mc);
     }
@@ -332,65 +342,65 @@ public final class MineArenaModule extends Module {
 
     // ---- moving ----
 
+    /** Called only when there is no path left and nothing is in reach. */
     private void travel(MinecraftClient mc, BlockPos[] box) {
-        if (path != null && !path.isEmpty()) {
-            follow(mc);
-            return;
-        }
         stopWalking(mc);
+        // Arrived at a mining spot, yet the goal still cannot be hit.
+        if (goal != null && !approaching && minable(mc, goal)) fail(goal);
+        goal = null;
+        path = null;
         if (time < nextPlan) return;
         nextPlan = time + 10;
-        // Arrived, yet the goal still cannot be hit.
-        if (path != null && goal != null && acquireFailedAtGoal(mc)) fail(goal);
-        path = null;
         plan(mc, box);
     }
 
-    private boolean acquireFailedAtGoal(MinecraftClient mc) {
-        return minable(mc, goal) && mc.player.getEyePos().distanceTo(Vec3d.ofCenter(goal))
-                <= mc.player.getBlockInteractionRange() + 0.5;
-    }
-
+    /** Takes the shortest walk to any spot with a real line of sight, preferring the top layers. */
     private void plan(MinecraftClient mc, BlockPos[] box) {
-        BlockPos start = mc.player.getBlockPos();
-        Map<BlockPos, BlockPos> nodes = walk.get() ? explore(mc, box, start) : Map.of();
-        BlockPos bestGoal = null, bestNode = null;
-        double bestScore = -Double.MAX_VALUE;
-        int order = 0;
-        Set<BlockPos> found = new HashSet<>();
-        for (BlockPos node : nodes.keySet()) {
-            order++;
-            for (BlockPos p : BlockPos.iterate(node.add(-4, -2, -4), node.add(4, 5, 4))) {
-                if (!inside(box, p) || found.contains(p) || skipped(p) || !minable(mc, p)
-                        || node.equals(start) || !canHit(mc, box, node, p)) continue;
-                BlockPos fixed = p.toImmutable();
-                found.add(fixed);
-                double score = fixed.getY() * 10_000.0 - order; // highest, then shortest walk
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestGoal = fixed;
-                    bestNode = node;
-                }
-            }
-        }
-        if (bestGoal != null) {
-            setPath(nodes, bestNode, bestGoal);
-            return;
-        }
-
         BlockPos rest = remaining(mc, box);
         if (rest == null) {
             finishOrWait(mc, box);
             return;
         }
         if (!walk.get()) return;
-        // Nothing reachable: get as close as possible, then build up.
+        BlockPos start = mc.player.getBlockPos();
+        Map<BlockPos, BlockPos> nodes = explore(mc, box, start);
+        BlockPos lowGoal = null, lowNode = null;
+        for (BlockPos node : nodes.keySet()) { // breadth-first order: nearest first
+            BlockPos hit = goalFrom(mc, box, node, rest.getY() - 2);
+            if (hit != null) {
+                setPath(nodes, node, hit, false);
+                return;
+            }
+            if (lowGoal == null) {
+                lowGoal = goalFrom(mc, box, node, box[0].getY());
+                lowNode = node;
+            }
+        }
+        if (lowGoal != null) {
+            setPath(nodes, lowNode, lowGoal, false);
+            return;
+        }
+        // Nothing reachable: walk closer to one fixed block, then build up.
+        if (anchor == null || skipped(anchor) || !minable(mc, anchor)) anchor = rest;
         BlockPos near = start;
         for (BlockPos node : nodes.keySet()) {
-            if (flat(node, rest) < flat(near, rest)) near = node;
+            if (flat(node, anchor) < flat(near, anchor) - 0.5) near = node;
         }
-        if (!near.equals(start)) setPath(nodes, near, rest);
-        else if (!(rest.getY() > start.getY() && startPillar(mc))) fail(rest);
+        if (!near.equals(start)) setPath(nodes, near, anchor, true);
+        else if (!(anchor.getY() > start.getY() && startPillar(mc))) fail(anchor);
+    }
+
+    /** Highest block at or above minY that can be hit while standing on node, or null. */
+    private BlockPos goalFrom(MinecraftClient mc, BlockPos[] box, BlockPos node, int minY) {
+        for (int y = Math.min(box[1].getY(), node.getY() + 5); y >= Math.max(minY, node.getY() - 2); y--) {
+            for (BlockPos p : BlockPos.iterate(node.getX() - 4, y, node.getZ() - 4,
+                    node.getX() + 4, y, node.getZ() + 4)) {
+                if (inside(box, p) && !skipped(p) && minable(mc, p) && canHit(mc, box, node, p)) {
+                    return p.toImmutable();
+                }
+            }
+        }
+        return null;
     }
 
     private void finishOrWait(MinecraftClient mc, BlockPos[] box) {
@@ -433,17 +443,16 @@ public final class MineArenaModule extends Module {
         return null;
     }
 
-    /** Estimate, without a raycast, whether standing on node allows hitting p. */
+    /** Whether standing on node gives a clear shot at p. */
     private boolean canHit(MinecraftClient mc, BlockPos[] box, BlockPos node, BlockPos p) {
-        Vec3d eye = new Vec3d(node.getX() + 0.5, node.getY() + 1.62, node.getZ() + 0.5);
+        Vec3d eye = new Vec3d(node.getX() + 0.5, node.getY() + mc.player.getStandingEyeHeight(), node.getZ() + 0.5);
         double reach = mc.player.getBlockInteractionRange() - 0.3;
+        if (eye.distanceTo(Vec3d.ofCenter(p)) > reach + 0.9) return false;
         for (Direction side : Direction.values()) {
-            Vec3d face = Vec3d.ofCenter(p).add(side.getOffsetX() * 0.5, side.getOffsetY() * 0.5,
-                    side.getOffsetZ() * 0.5);
-            Vec3d out = eye.subtract(face);
-            if (out.x * side.getOffsetX() + out.y * side.getOffsetY() + out.z * side.getOffsetZ() <= 0
-                    || eye.distanceTo(face) > reach || !passable(mc, p.offset(side))) continue;
-            if (value(mc, box, p, side) > 0) return true;
+            Vec3d out = eye.subtract(Vec3d.ofCenter(p));
+            if (out.x * side.getOffsetX() + out.y * side.getOffsetY() + out.z * side.getOffsetZ() <= 0.5
+                    || !passable(mc, p.offset(side)) || value(mc, box, p, side) == 0) continue;
+            if (trace(mc, eye, p, side, reach) != null) return true;
         }
         return false;
     }
@@ -480,11 +489,12 @@ public final class MineArenaModule extends Module {
         return parents;
     }
 
-    private void setPath(Map<BlockPos, BlockPos> parents, BlockPos end, BlockPos newGoal) {
-        if (!newGoal.equals(goal)) pathFails = 0;
+    private void setPath(Map<BlockPos, BlockPos> parents, BlockPos end, BlockPos newGoal, boolean approach) {
         goal = newGoal;
+        approaching = approach;
         path = new ArrayDeque<>();
         for (BlockPos n = end; parents.get(n) != null; n = parents.get(n)) path.addFirst(n);
+        if (path.isEmpty()) path.add(end); // already there: step to the centre of the block
         stall = 0;
         closest = Double.MAX_VALUE;
     }
@@ -498,7 +508,7 @@ public final class MineArenaModule extends Module {
         BlockPos node = path.peekFirst();
         double dx = node.getX() + 0.5 - p.getX(), dz = node.getZ() + 0.5 - p.getZ();
         double flat = Math.hypot(dx, dz), distance = flat + Math.abs(node.getY() - p.getY());
-        if (flat < 0.35 && Math.abs(node.getY() - p.getY()) < 0.6) {
+        if (flat < (path.size() == 1 ? 0.25 : 0.35) && Math.abs(node.getY() - p.getY()) < 0.6) {
             path.pollFirst();
             stall = 0;
             closest = Double.MAX_VALUE;
@@ -509,16 +519,14 @@ public final class MineArenaModule extends Module {
             stall = 0;
         } else if (++stall > 30) {
             stopWalking(mc);
-            if (++pathFails >= 3) {
-                fail(goal);
-                pathFails = 0;
-            }
+            fail(goal); // stuck: blacklist instead of planning the same walk again
             path = null; // re-path on the next tick
             goal = null;
             return;
         }
         if (!passable(mc, node) || lava(mc, node.down())) {
             path = null;
+            goal = null; // the world changed: not the goal's fault
             stopWalking(mc);
             return;
         }
@@ -626,7 +634,7 @@ public final class MineArenaModule extends Module {
         walking = true;
         boolean done = mc.player.getY() >= pillarBase.getY() + 1.0 && place(mc, pillarBase);
         if (done || ++pillarTicks > 30) {
-            if (!done) fail(goal != null ? goal : pillarBase.up(2));
+            if (!done) fail(goal != null ? goal : anchor != null ? anchor : pillarBase.up(2));
             pillarBase = null;
             path = null;
             stopWalking(mc);
