@@ -15,6 +15,7 @@ import me.beee.player.EntityEspModule;
 import me.beee.player.FakePlayerModule;
 import me.beee.player.NametagsModule;
 import me.beee.player.PlayerEspModule;
+import me.beee.player.FullbrightModule;
 
 /** Central module registry. The GUI reads from here. */
 public final class ModuleManager {
@@ -33,6 +34,7 @@ public final class ModuleManager {
     public static final EntityEspModule PASSIVE_ESP = new EntityEspModule(false);
     public static final EntityEspModule HOSTILE_ESP = new EntityEspModule(true);
     public static final BlockEspModule BLOCK_ESP = new BlockEspModule();
+    public static final FullbrightModule FULLBRIGHT = new FullbrightModule();
 
     public static final FreecamModule FREECAM = new FreecamModule();
     public static final FreelookModule FREELOOK = new FreelookModule();
@@ -69,6 +71,7 @@ public final class ModuleManager {
         register(PASSIVE_ESP);
         register(HOSTILE_ESP);
         register(BLOCK_ESP);
+        register(FULLBRIGHT);
         register(WINGS);
         register(HALO);
         register(SKY);

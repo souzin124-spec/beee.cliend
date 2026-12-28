@@ -79,6 +79,7 @@ public final class BeeeClient implements ClientModInitializer {
             CosmeticParticles.tick(client);
             ModuleManager.FAKE_PLAYER.tick(client);
             ModuleManager.BLOCK_ESP.tick(client);
+            ModuleManager.FULLBRIGHT.tick(client);
             Combat.tick(client);
             Auto.tick(client);
             ModuleManager.FREECAM.tick(client);

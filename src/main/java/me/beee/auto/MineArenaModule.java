@@ -205,11 +205,11 @@ public final class MineArenaModule extends Module {
     /** Shared by mining and goal search, so a chosen goal really is hittable. */
     private BlockHitResult trace(MinecraftClient mc, Vec3d eye, BlockPos p, Direction side, double reach) {
         Vec3d point = Vec3d.ofCenter(p);
-        if (wide()) point = point.add(side.getOffsetX() * 0.49, side.getOffsetY() * 0.49, side.getOffsetZ() * 0.49);
+        point = point.add(side.getOffsetX() * 0.49, side.getOffsetY() * 0.49, side.getOffsetZ() * 0.49);
         BlockHitResult hit = mc.world.raycast(new RaycastContext(eye, point, RaycastContext.ShapeType.OUTLINE,
                 RaycastContext.FluidHandling.NONE, mc.player));
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(p)
-                || eye.distanceTo(hit.getPos()) > reach || wide() && hit.getSide() != side) return null;
+                || eye.distanceTo(hit.getPos()) > reach || hit.getSide() != side) return null;
         return hit;
     }
 
@@ -236,7 +236,7 @@ public final class MineArenaModule extends Module {
                 BlockHitResult hit = sight(mc, p, side);
                 if (hit == null) continue;
                 target = p.toImmutable();
-                targetSide = wide() ? side : hit.getSide();
+                targetSide = side;
                 bestScore = score;
             }
         }
@@ -291,19 +291,16 @@ public final class MineArenaModule extends Module {
                 stopBreaking(mc);
             } else if (value(mc, box, target, targetSide) == 0 || sight(mc, target, targetSide) == null) {
                 stopBreaking(mc);
-            } else if (targetLimit > 0 && ++targetTicks > targetLimit) {
+            } else if (++targetTicks > (targetLimit > 0 ? targetLimit : 60)) {
                 fail(target);
                 stopBreaking(mc);
             }
         }
         if (target == null) {
-            // Commit to the current path; re-targeting on the way causes back-and-forth.
-            if (path != null && !path.isEmpty()) {
-                follow(mc);
-                return;
-            }
+            // A block already in reach beats finishing the walk.
             if (!acquire(mc, box)) {
-                travel(mc, box);
+                if (path != null && !path.isEmpty()) follow(mc);
+                else travel(mc, box);
                 return;
             }
         }
@@ -315,8 +312,13 @@ public final class MineArenaModule extends Module {
         path = null;
         goal = null;
         ClientPlayerEntity player = mc.player;
-        BlockHitResult hit = sight(mc, target, targetSide);
-        if (hit == null || !AutoUtil.turn(player, hit.getPos(), turnSpeed.get())) return;
+        BlockHitResult aim = sight(mc, target, targetSide);
+        if (aim == null) return;
+        // The server only knows the look sent this tick, so check it before turning further.
+        HitResult look = player.raycast(player.getBlockInteractionRange(), 1, false);
+        AutoUtil.turn(player, aim.getPos(), turnSpeed.get());
+        if (!(look instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
+                || !hit.getBlockPos().equals(target) || wide() && hit.getSide() != targetSide) return;
 
         BlockState state = mc.world.getBlockState(target);
         boolean keepWide = wide() && state.isIn(BlockTags.PICKAXE_MINEABLE);

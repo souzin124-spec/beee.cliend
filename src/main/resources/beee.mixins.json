@@ -15,7 +15,8 @@
     "HeldItemRendererMixin",
     "LivingEntityMixin",
     "LivingEntityRendererMixin",
-    "MouseMixin"
+    "MouseMixin",
+    "SimpleOptionAccessor"
   ],
   "injectors": { "defaultRequire": 1 }
 }

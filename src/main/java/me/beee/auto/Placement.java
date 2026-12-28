@@ -1,5 +1,7 @@
 package me.beee.auto;
 
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -153,11 +155,13 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
         boolean free = exact && Auto.EASY_PLACE.isToggled() && Auto.EASY_PLACE.freeRotation.get();
         Placement spoofed = null; // used only if no natural look gives the right state
 
-        for (Direction d : Direction.values()) {
+        // Plain supports first: usable ones work too, but need sneaking.
+        Direction[] order = Direction.values();
+        Arrays.sort(order, Comparator.comparing((Direction d) -> interactive(mc, pos.offset(d))));
+        for (Direction d : order) {
             BlockPos support = pos.offset(d);
             BlockState base = mc.world.getBlockState(support);
-            // Skip supports that would open or toggle instead of accepting a block.
-            if (base.isReplaceable() || mc.world.getBlockEntity(support) != null || usable(base)) continue;
+            if (base.isReplaceable()) continue;
             Direction face = d.getOpposite();
             // Torches and signs: the wall variant needs a side face, the standing one does not.
             if (stack.getItem() instanceof VerticallyAttachableBlockItem attach
@@ -224,11 +228,17 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
         return null;
     }
 
+    /** Right clicking this opens or toggles it instead of placing, unless sneaking. */
+    static boolean interactive(MinecraftClient mc, BlockPos p) {
+        return mc.world.getBlockEntity(p) != null || usable(mc.world.getBlockState(p));
+    }
+
     static boolean usable(BlockState state) {
         String key = state.getBlock().getTranslationKey();
         return key.endsWith("_door") || key.endsWith("trapdoor") || key.endsWith("_button") || key.endsWith("lever")
                 || key.endsWith("fence_gate") || key.endsWith("crafting_table") || key.endsWith("anvil")
                 || key.endsWith("_bed") || key.endsWith("note_block") || key.endsWith("repeater")
-                || key.endsWith("comparator");
+                || key.endsWith("comparator") || key.endsWith("stonecutter") || key.endsWith(".loom")
+                || key.endsWith("cartography_table") || key.endsWith("smithing_table") || key.endsWith("grindstone");
     }
 }

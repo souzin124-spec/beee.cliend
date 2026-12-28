@@ -25,7 +25,7 @@ public final class AutoBuildModule extends Module {
     public final SliderSetting restockSlot = (SliderSetting) add(new SliderSetting("Restock slot", "If hotbar is full", 9, 1, 9, 1));
 
     private BlockPos target, requested;
-    private boolean aimed;
+    private boolean aimed, sneaking;
     private int wait;
     private long time, lastWarning;
     private final Map<BlockPos, Integer> attempts = new HashMap<>();
@@ -50,7 +50,12 @@ public final class AutoBuildModule extends Module {
     @Override
     public void onDisable() {
         target = null;
-        aimed = false;
+        aimed = sneaking = false;
+    }
+
+    /** Read by KeyboardInputMixin: hold sneak while placing against a usable block. */
+    public boolean sneaking() {
+        return sneaking && !Auto.MINE.isToggled();
     }
 
     /** Easy Place asks for one block this way, even while Auto Building is off. */
@@ -64,14 +69,19 @@ public final class AutoBuildModule extends Module {
             wait--;
             return;
         }
-        if (!(isToggled() || requested != null) || !AutoUtil.ready(mc)) return;
+        if (!(isToggled() || requested != null) || !AutoUtil.ready(mc)) {
+            sneaking = false;
+            return;
+        }
         Placement plan = null;
         if (requested != null) target = requested;
         if (target != null) plan = plan(mc, target);
         if (plan == null) {
+            // Out of sight from the lower sneaking eye: do not retry it at once.
+            if (sneaking && target != null) cooldown.put(target, time + 100);
             requested = null;
             target = null;
-            aimed = false;
+            aimed = sneaking = false;
             if (!isToggled()) return;
             // Lowest first so upper blocks have support; the list is already nearest first.
             for (BlockPos p : Auto.SCHEMATIC.missing().stream()
@@ -92,8 +102,15 @@ public final class AutoBuildModule extends Module {
 
         if (plan.slot() >= 9) {
             int moved = InventoryUtil.toHotbar(mc, plan.slot(), Math.round(restockSlot.get()) - 1, this::needed);
-            aimed = false;
+            aimed = sneaking = false;
             wait = moved < 0 ? 10 : Math.max(3, Math.round(delay.get())); // let the server sync
+            return;
+        }
+
+        // Sneak first, so the server has it before the click arrives.
+        sneaking |= !plan.hit().getBlockPos().equals(target) && Placement.interactive(mc, plan.hit().getBlockPos());
+        if (sneaking && !mc.player.isSneaking()) {
+            aimed = false;
             return;
         }
 
@@ -122,7 +139,7 @@ public final class AutoBuildModule extends Module {
         }
         target = null;
         requested = null;
-        aimed = false;
+        aimed = sneaking = false;
         wait = Math.round(delay.get());
     }
 

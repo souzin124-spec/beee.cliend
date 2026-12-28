@@ -1,5 +1,6 @@
 package me.beee.mixin;
 
+import me.beee.auto.Auto;
 import me.beee.module.ModuleManager;
 import net.minecraft.client.input.Input;
 import net.minecraft.client.input.KeyboardInput;
@@ -18,6 +19,10 @@ public abstract class KeyboardInputMixin extends Input {
         if (ModuleManager.FREECAM.isToggled()) {
             this.playerInput = PlayerInput.DEFAULT;
             this.movementVector = Vec2f.ZERO;
+        }
+        if (Auto.BUILD.sneaking()) {
+            PlayerInput in = this.playerInput;
+            this.playerInput = new PlayerInput(in.forward(), in.backward(), in.left(), in.right(), in.jump(), true, false);
         }
     }
 }
