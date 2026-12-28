@@ -25,7 +25,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 
 /** Works out which face to click so the game itself would produce the wanted block. */
-record Placement(int slot, BlockHitResult hit) {
+record Placement(int slot, BlockHitResult hit, float[] rotation) {
     /** The properties that describe how a player oriented a block. */
     private static final Set<String> ORIENTATION =
             Set.of("facing", "axis", "half", "type", "face", "rotation", "hinge", "orientation");
@@ -63,6 +63,8 @@ record Placement(int slot, BlockHitResult hit) {
         ItemStack stack = player.getInventory().getStack(slot);
         Vec3d eye = player.getEyePos();
         double reach = player.getBlockInteractionRange();
+        boolean free = exact && Auto.EASY_PLACE.isToggled() && Auto.EASY_PLACE.freeRotation.get();
+        Placement spoofed = null; // used only if no natural look gives the right state
 
         for (Direction d : Direction.values()) {
             BlockPos support = pos.offset(d);
@@ -88,16 +90,40 @@ record Placement(int slot, BlockHitResult hit) {
 
                 BlockHitResult hit = new BlockHitResult(point, face, support, false);
                 // Ask the block what it would become if the player looked at this point.
-                float yaw = player.getYaw(), pitch = player.getPitch();
                 float[] look = AutoUtil.angles(player, point);
-                player.setYaw(look[0]);
-                player.setPitch(look[1]);
-                ItemPlacementContext context = new ItemPlacementContext(player, Hand.MAIN_HAND, stack, hit);
-                BlockState result = context.canPlace() && context.getBlockPos().equals(pos)
-                        ? want.getBlock().getPlacementState(context) : null;
-                player.setYaw(yaw);
-                player.setPitch(pitch);
-                if (result != null && (!exact || matches(result, want))) return new Placement(slot, hit);
+                BlockState result = predict(player, stack, hit, pos, want, look[0], look[1]);
+                if (result == null) continue;
+                if (!exact || matches(result, want)) return new Placement(slot, hit, null);
+                if (!free || spoofed != null) continue;
+                float[] turned = rotationFor(player, stack, hit, pos, want);
+                if (turned != null) spoofed = new Placement(slot, hit, turned);
+            }
+        }
+        return spoofed;
+    }
+
+    /** The state vanilla would place with this look, or null. Restores the view. */
+    private static BlockState predict(ClientPlayerEntity player, ItemStack stack, BlockHitResult hit, BlockPos pos,
+            BlockState want, float yaw, float pitch) {
+        float oldYaw = player.getYaw(), oldPitch = player.getPitch();
+        player.setYaw(yaw);
+        player.setPitch(pitch);
+        ItemPlacementContext context = new ItemPlacementContext(player, Hand.MAIN_HAND, stack, hit);
+        BlockState result = context.canPlace() && context.getBlockPos().equals(pos)
+                ? want.getBlock().getPlacementState(context) : null;
+        player.setYaw(oldYaw);
+        player.setPitch(oldPitch);
+        return result;
+    }
+
+    /** A {yaw, pitch} that produces the wanted orientation on this hit, or null. */
+    private static float[] rotationFor(ClientPlayerEntity player, ItemStack stack, BlockHitResult hit, BlockPos pos,
+            BlockState want) {
+        for (float pitch : new float[]{0, 89, -89}) {
+            for (int i = 0; i < 16; i++) { // 16 steps also covers signs and heads
+                float yaw = i * 22.5f - 180;
+                BlockState result = predict(player, stack, hit, pos, want, yaw, pitch);
+                if (result != null && matches(result, want)) return new float[]{yaw, pitch};
             }
         }
         return null;

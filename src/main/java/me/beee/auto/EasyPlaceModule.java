@@ -1,6 +1,7 @@
 package me.beee.auto;
 
 import me.beee.api.Category;
+import me.beee.api.Setting;
 import me.beee.module.Module;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -12,6 +13,9 @@ import net.minecraft.util.math.Vec3d;
  * With Auto Building: makes it require the schematic's orientation.
  */
 public final class EasyPlaceModule extends Module {
+    /** Off for strict servers: orientation then depends on where you stand. */
+    public final Setting<Boolean> freeRotation = add(new Setting<>("Rotate for orientation", "", true));
+
     public EasyPlaceModule() {
         super("Easy Place", "Right block and orientation from the schematic", Category.AUTOMATIC);
     }

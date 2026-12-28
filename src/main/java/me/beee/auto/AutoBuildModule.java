@@ -11,6 +11,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 
@@ -103,9 +104,12 @@ public final class AutoBuildModule extends Module {
             return;
         }
         mc.player.getInventory().setSelectedSlot(plan.slot());
+        float yaw = mc.player.getYaw(), pitch = mc.player.getPitch();
+        if (plan.rotation() != null) look(mc, plan.rotation()[0], plan.rotation()[1]);
         if (mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, plan.hit()).isAccepted()) {
             mc.player.swingHand(Hand.MAIN_HAND);
         }
+        if (plan.rotation() != null) look(mc, yaw, pitch); // the client would not resend it by itself
         // A position that keeps failing (server refuses) is left alone for a while.
         if (attempts.merge(target, 1, Integer::sum) >= 3) {
             attempts.remove(target);
@@ -115,6 +119,13 @@ public final class AutoBuildModule extends Module {
         requested = null;
         aimed = false;
         wait = Math.round(delay.get());
+    }
+
+    private static void look(MinecraftClient mc, float yaw, float pitch) {
+        mc.player.setYaw(yaw);
+        mc.player.setPitch(pitch);
+        mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
+                yaw, pitch, mc.player.isOnGround(), mc.player.horizontalCollision));
     }
 
     private boolean needed(ItemStack stack) {

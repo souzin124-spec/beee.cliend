@@ -27,7 +27,7 @@ import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class BeeeClient implements ClientModInitializer {
-    private static KeyBinding openGui;
+    private static KeyBinding openGui, nextLayer, toggleMaterials;
 
     // Yarn: create(...)  — không phải register(...)
     private static final KeyBinding.Category CATEGORY =
@@ -58,7 +58,18 @@ public final class BeeeClient implements ClientModInitializer {
                 CATEGORY
         ));
 
+        // Unbound by default: assign them in Options > Controls.
+        nextLayer = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.beee.next_layer", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, CATEGORY));
+        toggleMaterials = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.beee.toggle_materials", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, CATEGORY));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (nextLayer.wasPressed()) Auto.ARENA.nextLayer();
+            while (toggleMaterials.wasPressed()) {
+                Auto.SCHEMATIC.materialList.set(!Auto.SCHEMATIC.materialList.get());
+                ConfigManager.save();
+            }
             while (openGui.wasPressed()) {
                 if (client.currentScreen == null) {
                     client.setScreen(new BeeeScreen());

@@ -64,15 +64,16 @@ public final class AutoOverlay {
 
     private static void materials(DrawContext c) {
         var list = Auto.SCHEMATIC.materials();
+        int right = c.getScaledWindowWidth() - 4;
         int y = 60;
         for (int i = 0; i < Math.min(ROWS, list.size()); i++, y += 18) {
             var m = list.get(i);
             ItemStack stack = new ItemStack(m.item());
-            c.drawItem(stack, 4, y);
-            BeeeDraw.text(c, stack.getName().getString() + "  " + m.have() + "/" + m.need(), 24, y + 4,
+            c.drawItem(stack, right - 16, y);
+            BeeeDraw.textR(c, stack.getName().getString() + "  " + m.have() + "/" + m.need(), right - 20, y + 4,
                     m.have() >= m.need() ? 0xFF55FF55 : m.have() > 0 ? 0xFFFFFF55 : 0xFFFF5555);
         }
-        if (list.size() > ROWS) BeeeDraw.text(c, "+" + (list.size() - ROWS) + " more", 24, y, 0xFFAAAAAA);
+        if (list.size() > ROWS) BeeeDraw.textR(c, "+" + (list.size() - ROWS) + " more", right - 20, y, 0xFFAAAAAA);
     }
 
     /** A box around the whole area with its size written above it. */

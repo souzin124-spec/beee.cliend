@@ -6,6 +6,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 
@@ -16,7 +17,9 @@ public final class AutoToolModule extends Module {
     }
 
     static boolean worn(ItemStack s) {
-        return s.isDamageable() && s.getMaxDamage() - s.getDamage() <= 5;
+        // While Auto Mine runs, pickaxes keep the higher, user-chosen reserve.
+        int floor = Auto.MINE.isToggled() && s.isIn(ItemTags.PICKAXES) ? Math.round(Auto.MINE.minDurability.get()) : 5;
+        return s.isDamageable() && s.getMaxDamage() - s.getDamage() <= floor;
     }
 
     void select(ClientPlayerEntity player, BlockState state) {

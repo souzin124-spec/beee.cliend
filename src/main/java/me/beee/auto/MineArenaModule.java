@@ -44,6 +44,8 @@ public final class MineArenaModule extends Module {
     public final SliderSetting turnSpeed = (SliderSetting) add(new SliderSetting("Turn speed", "Degrees per second", 360, 90, 1440, 30));
     public final Setting<Boolean> scaffold = add(new Setting<>("Place blocks under feet", "When falling or stuck", true));
 
+    public final SliderSetting minDurability = (SliderSetting) add(new SliderSetting("Pickaxe reserve", "Durability left", 20, 10, 30, 1));
+
     private BlockPos target, goal, pillarBase;
     private Direction targetSide;
     private Deque<BlockPos> path;
@@ -175,8 +177,9 @@ public final class MineArenaModule extends Module {
                     case X -> p.add(0, a, b);
                     case Z -> p.add(a, b, 0);
                 };
+                if (!minable(mc, q)) continue; // air or fluid: nothing to protect
                 if (!inside(box, q) || !Auto.ARENA.shows(q.getY() - box[0].getY()) || dangerous(mc, q)) return 0;
-                if (minable(mc, q)) n++;
+                if (q.equals(p) || mc.world.getBlockState(q).isIn(BlockTags.PICKAXE_MINEABLE)) n++;
             }
         }
         return n;
@@ -207,33 +210,36 @@ public final class MineArenaModule extends Module {
         return hit;
     }
 
-    /** Picks the best block that can be hit right now. Top faces first, to stay in one layer. */
+    /** Picks the best hit. 3x3: most blocks, then side faces, then higher, then nearer. */
     private boolean acquire(MinecraftClient mc, BlockPos[] box) {
         BlockPos here = BlockPos.ofFloored(mc.player.getEyePos());
-        for (int pass = 0; pass < (wide() ? 2 : 1); pass++) {
-            double bestScore = -Double.MAX_VALUE;
-            for (BlockPos p : BlockPos.iterateOutwards(here, 6, 6, 6)) {
-                if (!inside(box, p) || skipped(p) || !minable(mc, p)) continue;
-                for (Direction side : Direction.values()) {
-                    if (wide() && (side == Direction.UP) != (pass == 0)) continue;
-                    int n = value(mc, box, p, side);
-                    if (n == 0) continue;
-                    double score = p.getY() * 1000.0 + n * 100 - p.getSquaredDistance(here);
-                    if (score <= bestScore) continue;
-                    BlockHitResult hit = sight(mc, p, side);
-                    if (hit == null) continue;
-                    target = p.toImmutable();
-                    targetSide = wide() ? side : hit.getSide();
-                    bestScore = score;
-                    if (!wide()) break;
-                }
-            }
-            if (target != null) {
-                targetTicks = targetLimit = 0;
-                return true;
+        Vec3d eye = mc.player.getEyePos();
+        double reach = mc.player.getBlockInteractionRange() + 1;
+        double bestScore = -Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.iterateOutwards(here, 6, 6, 6)) {
+            if (eye.squaredDistanceTo(Vec3d.ofCenter(p)) > reach * reach
+                    || !inside(box, p) || skipped(p) || !minable(mc, p)) continue;
+            for (Direction side : Direction.values()) {
+                // Skip faces pointing away from the eye before the costly checks.
+                Vec3d out = eye.subtract(Vec3d.ofCenter(p));
+                if (out.x * side.getOffsetX() + out.y * side.getOffsetY() + out.z * side.getOffsetZ() <= 0.5) continue;
+                int n = value(mc, box, p, side);
+                if (n == 0) continue;
+                double near = p.getSquaredDistance(here);
+                double score = wide()
+                        ? n * 1000 + (side.getAxis().isHorizontal() ? 500 : 0) + (p.getY() - here.getY()) * 20 - near
+                        : p.getY() * 1000.0 + 100 - near;
+                if (score <= bestScore) continue;
+                BlockHitResult hit = sight(mc, p, side);
+                if (hit == null) continue;
+                target = p.toImmutable();
+                targetSide = wide() ? side : hit.getSide();
+                bestScore = score;
             }
         }
-        return false;
+        if (target == null) return false;
+        targetTicks = targetLimit = 0;
+        return true;
     }
 
     // ---- main loop ----
@@ -310,7 +316,7 @@ public final class MineArenaModule extends Module {
         }
         if (Auto.TOOL.isToggled() && !keepWide) Auto.TOOL.select(player, state);
         if (AutoToolModule.worn(player.getMainHandStack())) {
-            AutoUtil.say("Tool nearly broken, stopped");
+            AutoUtil.say("Tool durability at reserve, stopped");
             disable();
             return;
         }

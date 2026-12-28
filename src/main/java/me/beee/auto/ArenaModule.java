@@ -100,6 +100,22 @@ public final class ArenaModule extends Module {
         };
     }
 
+    /** Steps to the next layer, wrapping to the bottom. From "All" it starts at the bottom. */
+    public void nextLayer() {
+        BlockPos[] area = Auto.SCHEMATIC.isToggled() ? Auto.SCHEMATIC.bounds() : null;
+        if (area == null) area = box();
+        int top = area == null ? 127 : Math.min(127, area[1].getY() - area[0].getY());
+        int next = Math.round(layer.get()) + 1;
+        if (layers.get().equals("All")) {
+            layers.set("Single");
+            next = 0;
+        }
+        if (next > top) next = 0;
+        layer.set((float) next);
+        ConfigManager.save();
+        AutoUtil.say("Layer " + (next + 1) + "/" + (top + 1));
+    }
+
     private void corner(boolean first) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null) return;
