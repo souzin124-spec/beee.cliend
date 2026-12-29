@@ -9,6 +9,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.command.argument.BlockArgumentParser;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.registry.RegistryKey;
@@ -32,7 +33,11 @@ final class SchematicPaster {
     void start(MinecraftClient mc, List<Map.Entry<BlockPos, BlockState>> entries, BlockPos at) {
         // Bottom up, so supports exist before what rests on them.
         queue = entries.stream()
-                .sorted(Comparator.comparingInt((Map.Entry<BlockPos, BlockState> e) -> e.getKey().getY())).toList();
+                .sorted(Comparator.comparingInt((Map.Entry<BlockPos, BlockState> e) -> e.getKey().getY()))
+                // Natural leaves (persistent=false) decay after pasting without a log nearby.
+                .map(e -> e.getValue().contains(Properties.PERSISTENT)
+                        ? Map.entry(e.getKey(), e.getValue().with(Properties.PERSISTENT, true)) : e)
+                .toList();
         origin = at;
         world = mc.world;
         next = 0;
