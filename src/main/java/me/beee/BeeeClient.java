@@ -1,5 +1,6 @@
 package me.beee;
 
+import me.beee.account.AccountScreen;
 import me.beee.gui.BeeeScreen;
 import me.beee.auto.Auto;
 import me.beee.auto.AutoOverlay;
@@ -47,6 +48,7 @@ public final class BeeeClient implements ClientModInitializer {
         HudManager.register(); // after the overlay, so HUD widgets sit on top
         ModuleManager.FAKE_PLAYER.registerEvents();
         SkyRenderer.register();
+        AccountScreen.register();
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new CosmeticsFeature(player));
         });

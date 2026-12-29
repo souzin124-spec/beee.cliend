@@ -16,7 +16,8 @@
     "LivingEntityMixin",
     "LivingEntityRendererMixin",
     "MouseMixin",
-    "SimpleOptionAccessor"
+    "SimpleOptionAccessor",
+    "SessionAccessor"
   ],
   "injectors": { "defaultRequire": 1 }
 }

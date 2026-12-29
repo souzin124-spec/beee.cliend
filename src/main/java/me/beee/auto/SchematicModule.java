@@ -52,6 +52,8 @@ public final class SchematicModule extends Module {
     private volatile Map<BlockPos, BlockState> ghosts = Map.of();
     private volatile List<Material> materials = List.of();
 
+    private final SchematicPaster paster = new SchematicPaster();
+
     public SchematicModule() {
         super("Schematic", "Shows a build as ghost blocks", Category.AUTOMATIC);
         add(new ActionSetting("Choose from list", "", () -> {
@@ -63,6 +65,8 @@ public final class SchematicModule extends Module {
             Auto.ARENA.state().turns = (Auto.ARENA.state().turns + 1) % 4;
             Auto.ARENA.save();
         }));
+        add(new ActionSetting("Next Layer", "", () -> Auto.ARENA.nextLayer()));
+        add(new ActionSetting("Schematic Paste", "Creative. Tap again to cancel", this::paste));
         add(new ActionSetting("Save selection as file", "", this::saveSelection));
         add(new ActionSetting("Open folder", "", () -> Util.getOperatingSystem().open(folder().toFile())));
         add(new ActionSetting("Reload file", "", () -> loaded = null));
@@ -94,6 +98,25 @@ public final class SchematicModule extends Module {
         BlockPos p = mc.player.getBlockPos();
         Auto.ARENA.state().origin = new int[]{p.getX(), p.getY(), p.getZ()};
         Auto.ARENA.save();
+    }
+
+    private void paste() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (paster.running()) {
+            paster.stop("Paste cancelled");
+            return;
+        }
+        if (mc.world == null || mc.player == null || !mc.player.isCreative()) {
+            AutoUtil.say("Creative mode only");
+            return;
+        }
+        load();
+        int[] o = Auto.ARENA.state().origin;
+        if (o == null || entries.isEmpty()) {
+            AutoUtil.say("Choose a file and place it first");
+            return;
+        }
+        paster.start(mc, entries, new BlockPos(o[0], o[1], o[2]));
     }
 
     private void saveSelection() {
@@ -211,6 +234,7 @@ public final class SchematicModule extends Module {
     }
 
     public void tick(MinecraftClient mc) {
+        paster.tick(mc); // also runs while the module is off
         if (!isToggled() || mc.world == null || mc.player == null) return;
         load();
         int[] o = Auto.ARENA.state().origin;

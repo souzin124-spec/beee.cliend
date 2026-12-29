@@ -45,6 +45,7 @@ public final class ArenaModule extends Module {
         add(new ActionSetting("Set corner 2 (looked-at block)", "", () -> corner(false)));
         add(new ActionSetting("Move 1 toward where I look", "", () -> move(1)));
         add(new ActionSetting("Move 1 back", "", () -> move(-1)));
+        add(new ActionSetting("Next Layer", "", this::nextLayer));
         add(new ActionSetting("Clear selection", "", () -> {
             state().a = state().b = null;
             save();
