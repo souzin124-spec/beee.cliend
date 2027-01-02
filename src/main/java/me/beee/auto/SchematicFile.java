@@ -28,11 +28,12 @@ final class SchematicFile {
     }
 
     /** @param unknown collects block ids this game does not have */
-    static Map<BlockPos, BlockState> read(Path path, Set<String> unknown) throws IOException {
+    static Map<BlockPos, BlockState> read(Path path, Set<String> unknown,
+            Map<BlockPos, int[]> crafters) throws IOException {
         NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.ofUnlimitedBytes());
         Map<BlockPos, BlockState> out = new LinkedHashMap<>();
-        if (path.toString().endsWith(".litematic")) readLitematic(root, out, unknown);
-        else readStructure(root, out, unknown);
+        if (path.toString().endsWith(".litematic")) readLitematic(root, out, unknown, crafters);
+        else readStructure(root, out, unknown, crafters);
         // Start the schematic at 0 0 0 whatever the file used.
         int x = Integer.MAX_VALUE, y = Integer.MAX_VALUE, z = Integer.MAX_VALUE;
         for (BlockPos p : out.keySet()) {
@@ -42,10 +43,15 @@ final class SchematicFile {
         }
         Map<BlockPos, BlockState> shifted = new LinkedHashMap<>();
         for (var e : out.entrySet()) shifted.put(e.getKey().add(-x, -y, -z), e.getValue());
+        Map<BlockPos, int[]> moved = new java.util.HashMap<>();
+        for (var e : crafters.entrySet()) moved.put(e.getKey().add(-x, -y, -z), e.getValue());
+        crafters.clear();
+        crafters.putAll(moved);
         return shifted;
     }
 
-    private static void readStructure(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown) {
+    private static void readStructure(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown,
+            Map<BlockPos, int[]> crafters) {
         List<BlockState> palette = palette(root.getListOrEmpty("palette"), unknown);
         NbtList blocks = root.getListOrEmpty("blocks");
         for (int i = 0; i < blocks.size() && out.size() < LIMIT; i++) {
@@ -53,12 +59,14 @@ final class SchematicFile {
             NbtList p = b.getListOrEmpty("pos");
             int index = b.getInt("state", 0);
             if (index < 0 || index >= palette.size() || palette.get(index).isAir()) continue;
-            out.put(new BlockPos(p.getInt(0, 0), p.getInt(1, 0), p.getInt(2, 0)), palette.get(index));
+            BlockPos at = new BlockPos(p.getInt(0, 0), p.getInt(1, 0), p.getInt(2, 0));
+            out.put(at, palette.get(index));
+            b.getCompoundOrEmpty("nbt").getIntArray("disabled_slots").ifPresent(v -> crafters.put(at, v));
         }
     }
 
-    private static void readLitematic(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown)
-            throws IOException {
+    private static void readLitematic(NbtCompound root, Map<BlockPos, BlockState> out, Set<String> unknown,
+            Map<BlockPos, int[]> crafters) throws IOException {
         NbtCompound regions = root.getCompoundOrEmpty("Regions");
         for (String name : regions.getKeys()) {
             NbtCompound region = regions.getCompoundOrEmpty(name);
@@ -77,6 +85,12 @@ final class SchematicFile {
             long volume = (long) sx * sy * sz;
             if (volume > 8_000_000 || volume * bits > data.length * 64L) throw new IOException("bad or huge region");
             long mask = (1L << bits) - 1;
+            NbtList tiles = region.getListOrEmpty("TileEntities");
+            for (int i = 0; i < tiles.size(); i++) {
+                NbtCompound t = tiles.getCompoundOrEmpty(i);
+                BlockPos at = new BlockPos(ox + t.getInt("x", 0), oy + t.getInt("y", 0), oz + t.getInt("z", 0));
+                t.getIntArray("disabled_slots").ifPresent(v -> crafters.put(at, v));
+            }
             for (int i = 0; i < volume && out.size() < LIMIT; i++) {
                 long bit = (long) i * bits;
                 int word = (int) (bit >>> 6), shift = (int) (bit & 63);
