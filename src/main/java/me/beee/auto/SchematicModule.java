@@ -46,6 +46,7 @@ public final class SchematicModule extends Module {
     private List<Map.Entry<BlockPos, BlockState>> entries = List.of();
     private String loaded;
     private int turns, ticks, cursor;
+    private Map<BlockPos, int[]> crafters = Map.of();
     private final Map<Item, Integer> counting = new HashMap<>();
     // Immutable snapshots: written on tick, read while rendering.
     private volatile List<BlockPos> missing = List.of(), wrong = List.of();
@@ -148,6 +149,7 @@ public final class SchematicModule extends Module {
         loaded = key;
         turns = Auto.ARENA.state().turns;
         blocks = Map.of();
+        crafters = Map.of();
         entries = List.of();
         extent = null;
         missing = List.of();
@@ -158,11 +160,15 @@ public final class SchematicModule extends Module {
         cursor = 0;
         if (!files().contains(file.get())) return;
         try {
-            Map<BlockPos, BlockState> raw = SchematicFile.read(folder().resolve(file.get()), new HashSet<>());
+            Map<BlockPos, int[]> slots = new HashMap<>();
+            Map<BlockPos, BlockState> raw = SchematicFile.read(folder().resolve(file.get()), new HashSet<>(), slots);
             BlockRotation rotation = BlockRotation.values()[turns];
             Map<BlockPos, BlockState> turned = new LinkedHashMap<>();
             for (var e : raw.entrySet()) turned.put(e.getKey().rotate(rotation), e.getValue().rotate(rotation));
             blocks = turned;
+            Map<BlockPos, int[]> turnedSlots = new HashMap<>();
+            slots.forEach((p, v) -> turnedSlots.put(p.rotate(rotation), v));
+            crafters = turnedSlots;
             entries = List.copyOf(turned.entrySet());
             measure();
             AutoUtil.say("Loaded " + blocks.size() + " blocks");
@@ -201,6 +207,13 @@ public final class SchematicModule extends Module {
         if (!isToggled() || o == null) return null;
         BlockPos local = world.add(-o[0], -o[1], -o[2]);
         return Auto.ARENA.shows(local.getY()) ? blocks.get(local) : null;
+    }
+
+    /** Disabled crafter slots stored in the schematic, or null if it has none for this position. */
+    int[] crafterSlots(BlockPos world) {
+        int[] o = Auto.ARENA.state().origin;
+        if (wanted(world) == null) return null;
+        return crafters.get(world.add(-o[0], -o[1], -o[2]));
     }
 
     public List<BlockPos> missing() { return missing; }
@@ -248,7 +261,8 @@ public final class SchematicModule extends Module {
                 if (!Auto.ARENA.shows(e.getKey().getY()) || p.getSquaredDistance(here) > 24 * 24) continue;
                 BlockState real = mc.world.getBlockState(p);
                 if (Placement.present(real, e.getValue())) continue;
-                if (real.isReplaceable() || Placement.unfinished(real, e.getValue())) gaps.add(p);
+                if (real.isReplaceable() || Placement.unfinished(real, e.getValue())
+                        || Placement.fluidStep(real, e.getValue()) != null) gaps.add(p);
                 else if (!Placement.matches(real, e.getValue())) mistakes.add(p);
             }
             Comparator<BlockPos> near = Comparator.comparingDouble((BlockPos p) -> p.getSquaredDistance(here));
