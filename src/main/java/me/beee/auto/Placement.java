@@ -9,6 +9,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.ComparatorBlock;
 import net.minecraft.block.DoorBlock;
+import net.minecraft.block.FluidFillable;
 import net.minecraft.block.FenceGateBlock;
 import net.minecraft.block.LeverBlock;
 import net.minecraft.block.NoteBlock;
@@ -38,10 +39,15 @@ import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.RaycastContext;
 
 /** Works out which face to click so the game itself would produce the wanted block. */
-record Placement(int slot, BlockHitResult hit, float[] rotation) {
+record Placement(int slot, BlockHitResult hit, float[] rotation, boolean bucket) {
+    Placement(int slot, BlockHitResult hit, float[] rotation) {
+        this(slot, hit, rotation, false);
+    }
+
     /** The properties that describe how a player oriented a block. */
     private static final Set<String> ORIENTATION =
-            Set.of("facing", "axis", "half", "type", "face", "rotation", "hinge", "orientation");
+            Set.of("facing", "axis", "half", "type", "face", "rotation", "hinge", "orientation",
+                    "attachment", "hanging", "vertical_direction");
 
     static boolean matches(BlockState real, BlockState want) {
         if (real.getBlock() != want.getBlock()) return false;
@@ -55,9 +61,61 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
 
     private static final double[] OFFSETS = {0.5, 0.2, 0.8};
 
-    /** A water block that is already in place. */
+    private static boolean fluidBlock(BlockState want) {
+        return want.getBlock() == Blocks.WATER || want.getBlock() == Blocks.LAVA;
+    }
+
+    /** The bucket still needed at this position, or null. Blocks go first, their water second. */
+    static Item fluidStep(BlockState real, BlockState want) {
+        if (fluidBlock(want)) {
+            if (!want.getFluidState().isStill() || !real.isReplaceable() || present(real, want)) return null;
+            return want.getBlock() == Blocks.LAVA ? Items.LAVA_BUCKET : Items.WATER_BUCKET;
+        }
+        return want.contains(Properties.WATERLOGGED) && want.get(Properties.WATERLOGGED)
+                && real.contains(Properties.WATERLOGGED) && !real.get(Properties.WATERLOGGED)
+                && matches(real, want) ? Items.WATER_BUCKET : null;
+    }
+
+    private static Placement bucket(MinecraftClient mc, BlockPos pos, BlockState want, Item item) {
+        if (!Auto.BUILD.fluids.get()) return null;
+        ClientPlayerEntity player = mc.player;
+        boolean lava = item == Items.LAVA_BUCKET;
+        // Never pour lava next to yourself.
+        if (lava && (!Auto.BUILD.lava.get() || player.getBoundingBox().expand(1.5).intersects(new Box(pos)))) return null;
+        int slot = InventoryUtil.find(player, Auto.BUILD.restock.get() ? 36 : 9, s -> s.isOf(item));
+        if (slot < 0) return null;
+        Vec3d eye = player.getEyePos();
+        double reach = player.getBlockInteractionRange();
+        BlockState real = mc.world.getBlockState(pos);
+        if (!fluidBlock(want)) { // waterlog: look at the block itself
+            VoxelShape shape = real.getOutlineShape(mc.world, pos);
+            if (shape.isEmpty()) return null;
+            BlockHitResult hit = mc.world.raycast(new RaycastContext(eye,
+                    shape.getBoundingBox().getCenter().add(pos.getX(), pos.getY(), pos.getZ()),
+                    RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player));
+            return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos)
+                    && eye.distanceTo(hit.getPos()) <= reach ? new Placement(slot, hit, null, true) : null;
+        }
+        for (Direction d : Direction.values()) { // source: look at a neighbour's face
+            BlockPos support = pos.offset(d);
+            BlockState base = mc.world.getBlockState(support);
+            // Water on a fillable block would waterlog that block instead.
+            if (base.isReplaceable() || !lava && base.getBlock() instanceof FluidFillable) continue;
+            Vec3d point = Vec3d.ofCenter(pos).add(d.getOffsetX() * 0.5, d.getOffsetY() * 0.5, d.getOffsetZ() * 0.5);
+            BlockHitResult hit = mc.world.raycast(new RaycastContext(eye,
+                    point.add(point.subtract(eye).normalize().multiply(0.1)),
+                    RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player));
+            if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(support)
+                    && hit.getSide() == d.getOpposite() && eye.distanceTo(hit.getPos()) <= reach) {
+                return new Placement(slot, hit, null, true);
+            }
+        }
+        return null;
+    }
+
+    /** A water or lava block that is already in place. */
     static boolean present(BlockState real, BlockState want) {
-        return want.getBlock() == Blocks.WATER && real.getBlock() == Blocks.WATER
+        return fluidBlock(want) && real.getBlock() == want.getBlock()
                 && (real.getFluidState().isStill() || !want.getFluidState().isStill());
     }
 
@@ -94,7 +152,13 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
     }
 
     static Placement plan(MinecraftClient mc, BlockPos pos, BlockState want, boolean exact) {
-        return mc.world.getBlockState(pos).isReplaceable() ? find(mc, pos, want, exact) : finish(mc, pos, want);
+        BlockState real = mc.world.getBlockState(pos);
+        Item fluid = fluidStep(real, want);
+        if (fluid != null) {
+            Placement pour = bucket(mc, pos, want, fluid);
+            if (pour != null || fluidBlock(want)) return pour;
+        }
+        return real.isReplaceable() ? find(mc, pos, want, exact) : finish(mc, pos, want);
     }
 
     private static Placement finish(MinecraftClient mc, BlockPos pos, BlockState want) {
@@ -152,7 +216,8 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
         ItemStack stack = player.getInventory().getStack(slot);
         Vec3d eye = player.getEyePos();
         double reach = player.getBlockInteractionRange();
-        boolean free = exact && Auto.EASY_PLACE.isToggled() && Auto.EASY_PLACE.freeRotation.get();
+        boolean free = exact && Auto.EASY_PLACE.isToggled() && Auto.EASY_PLACE.freeRotation.get()
+                && Auto.BUILD.silent() && !Auto.BUILD.spoofRejected();
         Placement spoofed = null; // used only if no natural look gives the right state
 
         // Plain supports first: usable ones work too, but need sneaking.
@@ -199,6 +264,14 @@ record Placement(int slot, BlockHitResult hit, float[] rotation) {
             }
         }
         return spoofed;
+    }
+
+    /** Whether clicking with this rotation still gives the wanted block. */
+    static boolean yields(MinecraftClient mc, BlockPos pos, BlockState want, Placement plan, float yaw, float pitch) {
+        ItemStack stack = mc.player.getInventory().getStack(plan.slot());
+        BlockState result = predict(mc.player, stack, plan.hit(), pos, want, yaw, pitch);
+        return result != null && (matches(result, want)
+                || doubleSlab(want) && result.getBlock() == want.getBlock());
     }
 
     /** The state vanilla would place with this look, or null. Restores the view. */
