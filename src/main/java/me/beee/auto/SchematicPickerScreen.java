@@ -47,7 +47,7 @@ public final class SchematicPickerScreen extends Screen {
             var path = SchematicModule.folder().resolve(name);
             if (Files.size(path) > MAX_BYTES) return new Info(false, "File too large");
             Set<String> unknown = new LinkedHashSet<>();
-            var blocks = SchematicFile.read(path, unknown);
+            var blocks = SchematicFile.read(path, unknown, new java.util.HashMap<>());
             if (!unknown.isEmpty()) return new Info(false, "Unknown block: " + unknown.iterator().next());
             if (blocks.isEmpty()) return new Info(false, "No blocks found");
             int x = 0, y = 0, z = 0;
