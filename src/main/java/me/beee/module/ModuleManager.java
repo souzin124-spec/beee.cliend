@@ -65,6 +65,7 @@ public final class ModuleManager {
         register(Auto.EASY_PLACE);
         register(Auto.MINE);
         register(Auto.TOOL);
+        register(Auto.CRAFTER);
         register(NAMETAGS);
         register(PLAYER_ESP);
         register(FAKE_PLAYER);
