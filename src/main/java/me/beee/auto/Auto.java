@@ -9,6 +9,7 @@ public final class Auto {
     public static final AutoBuildModule BUILD = new AutoBuildModule();
     public static final EasyPlaceModule EASY_PLACE = new EasyPlaceModule();
     public static final MineArenaModule MINE = new MineArenaModule();
+    public static final AutoCrafterModule CRAFTER = new AutoCrafterModule();
     public static final AutoToolModule TOOL = new AutoToolModule();
 
     private Auto() {
@@ -18,6 +19,7 @@ public final class Auto {
         SCHEMATIC.tick(mc);
         TOOL.tick(mc);
         if (MINE.isToggled()) MINE.tick(mc); // mining and building never steer at once
-        else BUILD.tick(mc);
+        else if (!CRAFTER.tick(mc)) BUILD.tick(mc);
     }
 }
+
