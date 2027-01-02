@@ -88,8 +88,8 @@ final class SchematicFile {
             NbtList tiles = region.getListOrEmpty("TileEntities");
             for (int i = 0; i < tiles.size(); i++) {
                 NbtCompound t = tiles.getCompoundOrEmpty(i);
-                BlockPos at = new BlockPos(ox + t.getInt("x", 0), oy + t.getInt("y", 0), oz + t.getInt("z", 0));
-                t.getIntArray("disabled_slots").ifPresent(v -> crafters.put(at, v));
+                BlockPos tilePos = new BlockPos(ox + t.getInt("x", 0), oy + t.getInt("y", 0), oz + t.getInt("z", 0));
+                t.getIntArray("disabled_slots").ifPresent(v -> crafters.put(tilePos, v));
             }
             for (int i = 0; i < volume && out.size() < LIMIT; i++) {
                 long bit = (long) i * bits;
@@ -154,18 +154,4 @@ final class SchematicFile {
         for (BlockState state : palette) {
             NbtCompound entry = new NbtCompound(), props = new NbtCompound();
             entry.putString("Name", Registries.BLOCK.getId(state.getBlock()).toString());
-            for (Property<?> p : state.getProperties()) props.putString(p.getName(), name(state, p));
-            entry.put("Properties", props);
-            entries.add(entry);
-        }
-        NbtList size = new NbtList();
-        size.add(NbtInt.of(max.getX() - min.getX() + 1));
-        size.add(NbtInt.of(max.getY() - min.getY() + 1));
-        size.add(NbtInt.of(max.getZ() - min.getZ() + 1));
-        NbtCompound root = new NbtCompound();
-        root.put("size", size);
-        root.put("palette", entries);
-        root.put("blocks", blocks);
-        NbtIo.writeCompressed(root, path);
-    }
-}
+            for (Property<?> p : state.getProperties()) props.putString
