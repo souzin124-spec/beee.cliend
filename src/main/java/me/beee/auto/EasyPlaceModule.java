@@ -13,8 +13,8 @@ import net.minecraft.util.math.Vec3d;
  * With Auto Building: makes it require the schematic's orientation.
  */
 public final class EasyPlaceModule extends Module {
-    /** Off for strict servers: orientation then depends on where you stand. */
-    public final Setting<Boolean> freeRotation = add(new Setting<>("Rotate for orientation", "", true));
+    /** Off: orientation depends on where you stand. Needs Auto Building's Silent rotation mode. */
+    public final Setting<Boolean> freeRotation = add(new Setting<>("Force Schematic Orientation", "", true));
 
     public EasyPlaceModule() {
         super("Easy Place", "Right block and orientation from the schematic", Category.AUTOMATIC);
@@ -22,7 +22,7 @@ public final class EasyPlaceModule extends Module {
 
     /** Called when you press use. True if the press was taken over. */
     public boolean use(MinecraftClient mc) {
-        if (!isToggled() || Auto.BUILD.isToggled() || !AutoUtil.ready(mc)) return false;
+        if (!isToggled() || !AutoUtil.ready(mc)) return false;
         Vec3d eye = mc.player.getEyePos(), look = mc.player.getRotationVector();
         BlockPos last = null;
         for (double t = 0; t <= mc.player.getBlockInteractionRange(); t += 0.1) {
@@ -40,3 +40,4 @@ public final class EasyPlaceModule extends Module {
         return false;
     }
 }
+
